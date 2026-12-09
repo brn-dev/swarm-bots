@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-These changes describe the current source checkout relative to the published `0.1.0a3` release.
+## 0.1.0a4 - 2026-12-09
 
 ### Benchmark tasks and evaluation
 

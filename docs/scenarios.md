@@ -26,7 +26,7 @@ Maturity and version identifiers serve different purposes:
 
 - **Scenario maturity** (`alpha`, `beta`, or eventually `stable`) records the current testing assessment. It is available as `BenchmarkSpec.maturity`, in `swarmbots list` / `describe`, and as `metadata.benchmark_maturity` in evaluation reports.
 - **Task version** (the `-v0` suffix in a benchmark ID) identifies the registered task definition. A maturity promotion alone does not change the ID. Changes to rewards, observations, success or termination conditions, morphology distributions, or physics that make scores incomparable should use a new task version.
-- **Package version** (such as `0.1.0a3`) identifies the implementation release. Together with the Git commit, it identifies the implementation, including development checkouts; the maturity label and task ID alone do not.
+- **Package version** (such as `0.1.0a4`) identifies the implementation release. Record it with the Git commit to identify the implementation used in a development checkout.
 - **Protocol version** (currently `0.1`) identifies the evaluation and reporting procedure, independently of task maturity.
 
 ## Registered tasks

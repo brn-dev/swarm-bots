@@ -2,7 +2,7 @@
 
 SwarmBots is a multi-agent reinforcement learning benchmark for self-assembling modular robots. Its tasks study cooperative locomotion, exploration with partial observations, and payload transport while policies control both movement and physical connections.
 
-These guides describe the current source checkout, including changes since the published `0.1.0a3` release. The [versioned release guides](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a3/docs) cover that package's APIs, presets, and tools.
+The [versioned release guides](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a4/docs) cover the APIs, presets, and tools in the published package.
 
 ## Using the benchmark
 

@@ -4,8 +4,6 @@ SwarmBots includes a suite of PPO, MAPPO, MAT, SAC, DDPG, and TD3-based learners
 
 `swarmbots.learn` provides training presets, checkpoint continuation, evaluation adapters, and recording helpers. The presets are starting configurations, not published reference scores or required benchmark settings. The [runnable examples](../examples/README.md) combine training, evaluation, and recording in one script. Custom algorithms use the separate [benchmark Python API](api.md).
 
-The presets and options below describe the current source checkout. The published `0.1.0a3` release has a [versioned learning guide](https://github.com/brn-dev/swarm-bots/blob/v0.1.0a3/docs/learning.md); its preset names and available options differ.
-
 ## Train a policy
 
 ```python
@@ -224,7 +222,7 @@ Buffered success rates pool the episodes that reported an outcome. Each reported
 
 PPO's iteration-level clip fraction and approximate KL use all valid likelihood ratios evaluated during the iteration. Minibatches with fewer valid ratios contribute proportionally less. KL early stopping still checks each minibatch before its optimizer step. The automatic learning-rate controller uses the pooled clip fraction.
 
-W&B and interactive prompts are optional. In a checkout, install them with `uv sync --extra wandb --extra prompt`; in an application project, use `uv add "swarmbots[wandb,prompt]==0.1.0a3"`. W&B starts only when explicitly configured through logging options.
+W&B and interactive prompts are optional. In a checkout, install them with `uv sync --extra wandb --extra prompt`. In an application project, use `uv add "swarmbots[wandb,prompt]==0.1.0a4"`. W&B starts only when explicitly configured through logging options.
 
 The interactive prompt is read-only. Available inspections include `show_hps`, `show_id`, `show_run_path`, `pid`, `show_rw`, `eta`, and `record_status`; semicolons separate multiple names. The Python equivalent is `trainer.execute_command("show_hps")`, which returns whether the inspection succeeded. Runtime commands cannot change settings, pause or stop training, save checkpoints, or start recordings. Construction options define the training configuration; Python APIs provide checkpoint saving and recording.
 

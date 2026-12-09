@@ -1,6 +1,6 @@
 # Training-log plots
 
-`swarmbots.plotting` produces learning curves from the included learners' CSV logs, overlays individual runs, and compares methods across training seeds. Plotting is available in the current source checkout; the published `0.1.0a3` package does not include this module or the `plot` extra.
+`swarmbots.plotting` produces learning curves from the included learners' CSV logs, overlays individual runs, and compares methods across training seeds. Install the `plot` extra to use the plotting tools.
 
 From the repository root, the following command installs plotting support:
 

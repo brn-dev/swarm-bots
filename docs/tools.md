@@ -1,6 +1,6 @@
 # Command-line tools
 
-The current source checkout installs commands for task discovery, smoke testing, recording, policy-size inspection, architecture diagrams, and training-log analysis. The published `0.1.0a3` package provides the main `swarmbots` command; the inspection, diagram, and plotting utilities below require the source checkout.
+SwarmBots installs commands for task discovery, smoke testing, recording, policy-size inspection, architecture diagrams, and training-log analysis.
 
 | Command | Python module | Purpose |
 | --- | --- | --- |

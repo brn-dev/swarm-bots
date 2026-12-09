@@ -56,10 +56,10 @@ On Windows and Linux, the checkout selects CUDA PyTorch and matching Triton depe
 To add the published alpha release to an existing project instead:
 
 ```bash
-uv add "swarmbots==0.1.0a3"
+uv add "swarmbots==0.1.0a4"
 ```
 
-The guides here describe the current source checkout. The published `0.1.0a3` release differs in available presets and tools; its [versioned documentation](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a3/docs) describes that release.
+See the [versioned documentation](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a4/docs) for the published package.
 
 **On Windows, the PyPI installation selects CPU-only PyTorch by default.** Configure the application project's CUDA dependencies using [published-package GPU setup](https://github.com/brn-dev/swarm-bots/blob/main/docs/gpu_setup.md#using-the-published-package). The checkout's CUDA configuration does not carry over to other projects.
 
