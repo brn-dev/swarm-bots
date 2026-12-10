@@ -674,18 +674,23 @@ def test_single_step_nop_can_train_transition_and_change_loss_weight(env, varian
 
 
 @pytest.mark.parametrize("variant", NOP_VARIANTS)
-def test_compiled_nop_update_matches_eager(env: SwarmBotsLearnEnvWrapper, variant: str) -> None:
+def test_compiled_nop_update_matches_eager(
+    env: SwarmBotsLearnEnvWrapper, variant: str, request: pytest.FixtureRequest,
+) -> None:
     from swarmbots.learn.checkpointing import align_torch_compile_state_dict_keys
 
     real_compile = torch.compile
     torch.compiler.reset()
-    options = nop_options("both", compile_world_model_modules=True)
+    request.addfinalizer(torch.compiler.reset)
+    options = nop_options("both")
     with torch.random.fork_rng(devices=[]), patch("torch.compile", side_effect=lambda fn, **kwargs: real_compile(
         fn, backend="aot_eager", fullgraph=kwargs.get("fullgraph", False), dynamic=False,
     )):
         torch.default_generator.manual_seed(42)
         env.action_space.seed(42)
-        compiled = make_algorithm(env, variant, compile_modules=True, policy_options=options)
+        compiled = make_algorithm(
+            env, variant, compile_modules=True, policy_options={**options, "compile_world_model_modules": True},
+        )
         eager = make_algorithm(env, variant, policy_options=options)
         eager.policy.load_state_dict(align_torch_compile_state_dict_keys(
             compiled.policy.state_dict(), target_keys=eager.policy.state_dict().keys(),
@@ -693,16 +698,29 @@ def test_compiled_nop_update_matches_eager(env: SwarmBotsLearnEnvWrapper, varian
         fill_replay(compiled)
         eager.replay_buffer = compiled.replay_buffer
         rng_state = torch.get_rng_state()
-        compiled.train(gradient_steps=2)
+        compiled_metrics = compiled.train(gradient_steps=2)
         torch.set_rng_state(rng_state)
-        eager.train(gradient_steps=2)
+        eager_metrics = eager.train(gradient_steps=2)
+
+        assert compiled_metrics["total_updates"] == eager_metrics["total_updates"] == 2
+        nop_losses = ("actor_nop_loss_scaled", "critic_nop_loss_scaled")
+        for name in ("actor_loss", "critic_loss", *nop_losses):
+            actual = compiled_metrics[name]
+            expected = eager_metrics[name]
+            assert actual.n == expected.n > 0, name
+            assert actual.mean == pytest.approx(expected.mean, rel=1e-5, abs=1e-7), name
+        for name in nop_losses:
+            assert compiled_metrics[name].mean > 0 and eager_metrics[name].mean > 0, name
+
+        eager_state = eager.policy.state_dict()
         compiled_state = align_torch_compile_state_dict_keys(
-            compiled.policy.state_dict(), target_keys=eager.policy.state_dict().keys(),
+            compiled.policy.state_dict(), target_keys=eager_state.keys(),
         )
+        # Adam can amplify small FP32 gradient differences near zero.
         for name, parameter in compiled_state.items():
-            torch.testing.assert_close(parameter, eager.policy.state_dict()[name], atol=1e-6, rtol=1e-5,
-                                       msg=lambda message: f"{name}: {message}")
-    torch.compiler.reset()
+            torch.testing.assert_close(
+                parameter, eager_state[name], atol=3e-6, rtol=1e-5, msg=lambda message: f"{name}: {message}",
+            )
 
 
 @pytest.mark.cuda
