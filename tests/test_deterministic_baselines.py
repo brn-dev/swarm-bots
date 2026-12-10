@@ -674,15 +674,17 @@ def test_single_step_nop_can_train_transition_and_change_loss_weight(env, varian
 
 
 @pytest.mark.parametrize("variant", NOP_VARIANTS)
-def test_compiled_nop_update_matches_eager(env, variant):
+def test_compiled_nop_update_matches_eager(env: SwarmBotsLearnEnvWrapper, variant: str) -> None:
     from swarmbots.learn.checkpointing import align_torch_compile_state_dict_keys
 
     real_compile = torch.compile
     torch.compiler.reset()
     options = nop_options("both", compile_world_model_modules=True)
-    with patch("torch.compile", side_effect=lambda fn, **kwargs: real_compile(
+    with torch.random.fork_rng(devices=[]), patch("torch.compile", side_effect=lambda fn, **kwargs: real_compile(
         fn, backend="aot_eager", fullgraph=kwargs.get("fullgraph", False), dynamic=False,
     )):
+        torch.default_generator.manual_seed(42)
+        env.action_space.seed(42)
         compiled = make_algorithm(env, variant, compile_modules=True, policy_options=options)
         eager = make_algorithm(env, variant, policy_options=options)
         eager.policy.load_state_dict(align_torch_compile_state_dict_keys(
@@ -698,7 +700,8 @@ def test_compiled_nop_update_matches_eager(env, variant):
             compiled.policy.state_dict(), target_keys=eager.policy.state_dict().keys(),
         )
         for name, parameter in compiled_state.items():
-            torch.testing.assert_close(parameter, eager.policy.state_dict()[name], atol=1e-6, rtol=1e-5)
+            torch.testing.assert_close(parameter, eager.policy.state_dict()[name], atol=1e-6, rtol=1e-5,
+                                       msg=lambda message: f"{name}: {message}")
     torch.compiler.reset()
 
 
