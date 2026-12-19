@@ -1,10 +1,11 @@
-name: Publish policy diagrams
+name: Publish SwarmBots website and policy diagrams
 
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/policy-diagrams.yml"
+      - "website/**"
       - "swarmbots/**"
       - "pyproject.toml"
       - "uv.lock"
@@ -37,15 +38,20 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --no-default-groups
-      - name: Generate all policy diagrams
+      - name: Check out simulation clips
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: brn-dev/swarmbots-media
+          ref: 50c8d35d7aaf93f0933a0bc06418f01131601bc2
+          path: .tmp/swarmbots-media
+          persist-credentials: false
+      - name: Build homepage and policy diagrams
         run: |
+          mkdir -p .tmp/pages
+          cp -R website/. .tmp/pages/
+          cp -R .tmp/swarmbots-media/demos .tmp/pages/media
+          node --check .tmp/pages/site.js
           .venv/bin/python -m swarmbots.tools.diagram_policy_architectures --include-hidden --output-dir .tmp/pages/policy-diagrams
-          cat > .tmp/pages/index.html <<'HTML'
-          <!doctype html><html lang="en"><meta charset="utf-8">
-          <meta http-equiv="refresh" content="0; url=policy-diagrams/">
-          <title>SwarmBots policy diagrams</title>
-          <a href="policy-diagrams/">Open policy diagrams</a></html>
-          HTML
       - name: Upload site
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
@@ -60,7 +66,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}policy-diagrams/
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

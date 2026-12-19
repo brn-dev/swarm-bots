@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SwarmBots — Self-assembling robots for multi-agent reinforcement learning</title>
+  <meta name="description" content="Watch simulated robots assemble, cross walls and find hidden openings. Explore zero-shot transfer across swarm sizes and run the open-source SwarmBots benchmark.">
+  <link rel="canonical" href="https://brn-dev.github.io/swarmbots/">
+  <meta property="og:image" content="https://brn-dev.github.io/swarmbots/media/wall-10.webp">
+  <link rel="icon" href="swarmbots.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="external" viewBox="0 0 20 20"><path d="M4 16 16 4M5 4h11v11"/></symbol>
+    <symbol id="arrow" viewBox="0 0 20 20"><path d="M2 10h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="down" viewBox="0 0 20 20"><path d="M10 2v16m-7-7 7 7 7-7"/></symbol>
+    <symbol id="prev" viewBox="0 0 20 20"><path d="m13 4-6 6 6 6"/></symbol>
+    <symbol id="next" viewBox="0 0 20 20"><path d="m7 4 6 6-6 6"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="swarmbots.svg" width="36" height="36" alt="">SwarmBots</a>
+      <nav aria-label="Main">
+        <a href="#generalization">Generalization</a>
+        <a href="#benchmark">Benchmark</a>
+        <a href="#timeline">Timeline</a>
+      </nav>
+      <div class="outlinks">
+        <a href="https://brn-dev.github.io/swarmbots-results/">Results <svg><use href="#external"/></svg></a>
+        <a class="github" href="https://github.com/brn-dev/swarmbots">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.25c-3.34.72-4.04-1.42-4.04-1.42-.55-1.4-1.34-1.77-1.34-1.77-1.09-.75.08-.73.08-.73 1.21.08 1.85 1.24 1.85 1.24 1.07 1.85 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.66-.31-5.47-1.34-5.47-5.96 0-1.32.47-2.39 1.24-3.24-.13-.3-.54-1.53.12-3.19 0 0 1.01-.32 3.3 1.24a11.5 11.5 0 0 1 6 0c2.29-1.56 3.3-1.24 3.3-1.24.66 1.66.25 2.89.12 3.19a4.67 4.67 0 0 1 1.24 3.24c0 4.63-2.82 5.65-5.5 5.95.44.38.82 1.11.82 2.24v3.31c0 .32.22.69.83.58A12 12 0 0 0 12 .5Z"/></svg>GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap pair">
+        <div class="intro">
+          <p class="label">Multi-agent reinforcement learning</p>
+          <h1 id="title">SwarmBots</h1>
+          <p class="lead">An open-source benchmark for self‑assembling robots. Agents learn to move together, form physical connections and split apart again.</p>
+          <div class="actions">
+            <a class="primary" href="#start">Get started <svg><use href="#down"/></svg></a>
+            <a href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf">Read the thesis <svg><use href="#external"/></svg></a>
+          </div>
+        </div>
+        <figure id="demo" aria-label="Selected simulations">
+          <div class="panel">
+            <div class="toolbar" hidden>
+              <div id="tasks" role="group" aria-label="Simulation task">
+                <button data-task="wall" aria-pressed="true">Wall traversal</button>
+                <button data-task="opening" aria-pressed="false">Find opening</button>
+              </div>
+              <div class="counts"><span>Modules</span><div id="counts" role="group" aria-label="Number of modules"></div></div>
+            </div>
+            <div class="screen">
+              <video controls playsinline loop muted preload="metadata" width="1280" height="720"
+                src="media/wall-10.mp4" poster="media/wall-10.webp" aria-label="Ten simulated robots cross a hidden wall"></video>
+              <div id="failure" hidden>Video unavailable. <a href="https://github.com/brn-dev/swarmbots-media/tree/main/demos">Browse the recordings</a></div>
+            </div>
+          </div>
+          <figcaption>
+            <span id="episode" aria-live="polite">PO Wall · TMASAC · 100M steps</span>
+            <div id="examples" hidden>
+              <button aria-label="Previous example"><svg><use href="#prev"/></svg></button>
+              <span>Example <span id="number"></span></span>
+              <button aria-label="Next example"><svg><use href="#next"/></svg></button>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="generalization" class="tint">
+      <div class="wrap">
+        <div class="pair">
+          <div>
+            <p class="label">Zero-shot generalization</p>
+            <h2>Trained on 4 or 5.<br>Tested on 2 to 10.</h2>
+            <p>How well does a policy work when the swarm changes size? In the 2026 thesis study, mean success stayed above 90% on both tasks for every size from two to eight modules.</p>
+            <p>The policies faced the same tasks with new starting assemblies and no retraining. Every module had to make it past the obstacle for the team to succeed.</p>
+            <a class="textlink" href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf#page=63">Study design and results <svg><use href="#external"/></svg></a>
+          </div>
+          <figure id="plot" aria-label="Thesis results by swarm size" hidden>
+            <div class="plot-title"><h3>Success by swarm size</h3><span><i></i>Training sizes</span></div>
+            <div id="chart"></div>
+            <div id="readout">
+              <strong id="size"></strong>
+              <span class="wall">PO Wall <b id="wall-rate"></b></span>
+              <span class="opening">Find opening <b id="opening-rate"></b></span>
+            </div>
+          </figure>
+        </div>
+        <details id="protocol">
+          <summary>Evaluation protocol and full data</summary>
+          <div class="pair">
+            <div>
+              <h3>Held-out starting assemblies</h3>
+              <p>The thesis evaluated 15 final checkpoints after 100 million training steps each. Each checkpoint ran 512 deterministic episodes at each of nine sizes, for 69,120 episodes in total. The evaluation used 50 new topology seeds.</p>
+              <p>PO Wall used five feedforward TMASAC checkpoints. Find opening used ten TMASAC checkpoints with sLSTM memory. Values show the mean and population standard deviation across checkpoints.</p>
+              <p>The videos illustrate individual episodes. The five-module wall example uses a separate 150M-step checkpoint.</p>
+              <a class="textlink" href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf#page=64">Dominik Baron, MSc thesis · Table 5.2 <svg><use href="#external"/></svg></a>
+            </div>
+            <table>
+              <caption>Success rate (%) · mean ± standard deviation</caption>
+              <thead><tr><th scope="col">Modules</th><th scope="col">PO Wall</th><th scope="col">Find opening</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">2</th><td>99.84 ± 0.23</td><td>90.72 ± 3.09</td></tr>
+                <tr><th scope="row">3</th><td>95.62 ± 3.50</td><td>96.31 ± 1.26</td></tr>
+                <tr class="trained"><th scope="row">4</th><td>97.30 ± 0.76</td><td>97.58 ± 1.86</td></tr>
+                <tr class="trained"><th scope="row">5</th><td>94.06 ± 0.98</td><td>97.54 ± 1.20</td></tr>
+                <tr><th scope="row">6</th><td>92.58 ± 1.06</td><td>97.30 ± 1.98</td></tr>
+                <tr><th scope="row">7</th><td>91.52 ± 1.92</td><td>95.20 ± 2.11</td></tr>
+                <tr><th scope="row">8</th><td>90.86 ± 1.63</td><td>94.06 ± 3.56</td></tr>
+                <tr><th scope="row">9</th><td>85.43 ± 2.83</td><td>91.07 ± 3.92</td></tr>
+                <tr><th scope="row">10</th><td>74.84 ± 4.79</td><td>86.78 ± 6.01</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section id="benchmark" class="wrap">
+      <p class="label">The benchmark</p>
+      <div class="heading">
+        <h2>One design, many tasks</h2>
+        <a class="textlink" href="https://github.com/brn-dev/swarmbots/blob/main/docs/scenarios.md">Explore all 18 tasks <svg><use href="#external"/></svg></a>
+      </div>
+      <p class="blurb">Each module has the same body and controls. In MuJoCo Warp, connected modules can support one another’s weight. The benchmark includes eight core tasks for comparing policies.</p>
+      <div class="illustrations">
+        <article>
+          <svg viewBox="0 0 320 124" aria-hidden="true">
+            <path class="ground" d="M0 106h152V54h17v52h151"/><path class="motion" d="M104 49Q163-14 228 57m-1-14 1 14-14-1"/>
+            <g transform="translate(85 89) rotate(-35)"><use href="#robot"/></g>
+            <path d="m95 82 20-16m18-15 17-11"/>
+            <g transform="translate(124 58) rotate(-35)"><use href="#robot"/></g>
+            <g transform="translate(161 34) rotate(23)"><use href="#robot"/></g>
+          </svg>
+          <h3>Cross obstacles</h3>
+          <p>Build a structure to climb a wall or balance the swarm on a movable bridge. Every module has to make it across.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 320 124" aria-hidden="true">
+            <path class="ground" d="M0 50h178v12H0m320 0h-71V50h71"/>
+            <path class="motion" d="M113 94h57q43 0 43-42V11m-10 10 10-10 10 10"/>
+            <g transform="translate(54 94) rotate(-10)"><use href="#robot"/></g>
+            <path d="m66 92 20-4"/>
+            <g transform="translate(98 86) rotate(32)"><use href="#robot"/></g>
+            <g transform="translate(262 22) rotate(24)"><use href="#robot"/></g>
+          </svg>
+          <h3>Find a way through</h3>
+          <p>Search for a gap in a wall without observing its location directly. Coordinate the entire swarm to pass through the opening.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 320 124" aria-hidden="true">
+            <path class="ground" d="M0 106h320"/>
+            <path class="motion" d="M183 77h41m-10-10 10 10-10 10"/><circle class="target" cx="265" cy="78" r="28"/>
+            <circle class="payload" cx="146" cy="78" r="28"/>
+            <g transform="translate(50 89) rotate(17)"><use href="#robot"/></g>
+            <path d="m62 91 20-1m-21-9 13-16m14 4 5 9"/>
+            <g transform="translate(94 89) rotate(26)"><use href="#robot"/></g>
+            <g transform="translate(81 56) rotate(39)"><use href="#robot"/></g>
+          </svg>
+          <h3>Move a payload</h3>
+          <p>Push a shared load to a target, deliver it to several goals in order or guide multiple payloads to their assigned destinations.</p>
+        </article>
+      </div>
+      <svg class="icons" aria-hidden="true">
+        <defs><g id="robot"><circle r="12"/><path d="M-19 0h10M9 0h10M0-19v10M0 9v10"/></g></defs>
+      </svg>
+      <div class="resources">
+        <a href="https://github.com/brn-dev/swarmbots/blob/main/docs/benchmark_protocol.md">Benchmark protocol <svg><use href="#external"/></svg></a>
+        <a href="policy-diagrams/">Policy diagrams <svg><use href="#arrow"/></svg></a>
+        <a href="https://brn-dev.github.io/swarmbots-results/#mini">Mini benchmark results <svg><use href="#external"/></svg></a>
+      </div>
+    </section>
+    <section id="start">
+      <div class="wrap pair">
+        <div>
+          <p class="label">Get started</p>
+          <h2>Run a simulation</h2>
+          <p>Use Python 3.11 or newer and <a href="https://docs.astral.sh/uv/">uv</a> to try a small CPU run. For training and large evaluations, we recommend an NVIDIA GPU with CUDA.</p>
+          <div class="actions">
+            <a href="https://github.com/brn-dev/swarmbots/tree/main/docs">Documentation <svg><use href="#external"/></svg></a>
+            <a href="https://github.com/brn-dev/swarmbots/blob/main/docs/gpu_setup.md">GPU setup <svg><use href="#external"/></svg></a>
+            <a href="https://pypi.org/project/swarmbots/">PyPI <svg><use href="#external"/></svg></a>
+          </div>
+        </div>
+        <div class="terminal">
+          <div><span>Terminal</span><button id="copy" aria-live="polite" hidden>Copy commands</button></div>
+          <pre tabindex="0"><code>git clone https://github.com/brn-dev/swarmbots.git
+cd swarmbots
+uv sync --locked
+uv run --locked swarmbots list
+uv run --locked swarmbots smoke SwarmBots-WallEasy-v0 --device cpu --num-envs 2</code></pre>
+        </div>
+      </div>
+    </section>
+    <section class="wrap" id="timeline">
+      <p class="label">Timeline</p>
+      <div class="heading">
+        <h2>Recent milestones</h2>
+        <a class="textlink" href="https://brn-dev.github.io/swarmbots-results/#timeline">Full timeline <svg><use href="#external"/></svg></a>
+      </div>
+      <ol id="news"></ol>
+      <p id="fallback">Explore the <a href="https://brn-dev.github.io/swarmbots-results/#timeline">project timeline</a> for releases, experiments and changes affecting comparisons.</p>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="swarmbots.svg" width="30" height="30" alt="">SwarmBots</a>
+      <a href="https://dominikbaron.eu/">Dominik Baron</a>
+      <a href="https://github.com/brn-dev/swarmbots">Source</a>
+      <a href="https://github.com/brn-dev/swarmbots-media">Videos</a>
+      <a href="https://github.com/brn-dev/swarmbots/blob/main/CITATION.cff">Cite</a>
+    </div>
+  </footer>
+</body>
+</html>

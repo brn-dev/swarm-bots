@@ -1,0 +1,225 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+
+function setupDemo(selectSize) {
+  const video = document.querySelector("video");
+  const taskButtons = Array.from(byId("tasks").children);
+  const examples = byId("examples");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const tasks = {
+    wall: { title: "PO Wall", model: "TMASAC", sizes: [2, 4, 5, 6, 8, 10], variants: ["", "-b", "-c"] },
+    opening: { title: "Find opening", model: "TMASAC + sLSTM", sizes: [2, 4, 6, 8, 10], variants: ["", "-b"] },
+  };
+  let task = "wall";
+  let units = 10;
+  let index = 0;
+
+  function showClip() {
+    const { title, model, variants } = tasks[task];
+    const total = units === 10 ? variants.length : 1;
+    const filename = "media/" + task + "-" + units + variants[index];
+    const steps = units === 5 ? "150M" : "100M";
+    for (const button of taskButtons) {
+      button.setAttribute("aria-pressed", button.dataset.task === task);
+    }
+    for (const button of byId("counts").children) {
+      button.setAttribute("aria-pressed", Number(button.textContent) === units);
+    }
+    byId("episode").textContent = title + " · " + model + " · " + steps + " steps";
+    examples.hidden = total === 1;
+    byId("number").textContent = (index + 1) + " / " + total;
+    video.setAttribute("aria-label", title + ", " + units + " modules, example " + (index + 1));
+    if (video.getAttribute("src") !== filename + ".mp4") {
+      byId("failure").hidden = true;
+      video.poster = filename + ".webp";
+      video.src = filename + ".mp4";
+    }
+    selectSize(units);
+    if (!reducedMotion.matches) {
+      // Autoplay may be blocked or superseded by a faster selection.
+      video.play().catch(() => {});
+    }
+  }
+
+  function setTask(nextTask) {
+    task = nextTask;
+    index = 0;
+    const sizes = tasks[task].sizes;
+    if (!sizes.includes(units)) units = 4;
+    byId("counts").replaceChildren(...sizes.map(size => {
+      const button = document.createElement("button");
+      button.textContent = size;
+      button.addEventListener("click", () => {
+        units = size;
+        index = 0;
+        showClip();
+      });
+      return button;
+    }));
+    showClip();
+  }
+
+  for (const button of taskButtons) {
+    button.addEventListener("click", () => setTask(button.dataset.task));
+  }
+  for (const [i, button] of examples.querySelectorAll("button").entries()) {
+    button.addEventListener("click", () => {
+      const total = tasks[task].variants.length;
+      index = (index + (i ? 1 : -1) + total) % total;
+      showClip();
+    });
+  }
+  video.addEventListener("error", () => { byId("failure").hidden = false; });
+  if (video.error) byId("failure").hidden = false;
+  reducedMotion.addEventListener("change", () => {
+    if (reducedMotion.matches) video.pause();
+  });
+  document.querySelector(".toolbar").hidden = false;
+  setTask(task);
+}
+
+// The table remains the single source of the plotted means, including trailing zeros.
+function setupChart() {
+  const samples = Array.from(document.querySelectorAll("#protocol tbody tr"), row => ({
+    units: Number(row.cells[0].textContent),
+    wall: row.cells[1].textContent.split(" ")[0],
+    opening: row.cells[2].textContent.split(" ")[0],
+    trained: row.classList.contains("trained"),
+  }));
+  const chart = byId("chart");
+  const buttons = [];
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  chart.append(svg);
+  byId("plot").hidden = false;
+  let selected = samples.length - 1;
+  let points = [];
+  let guide;
+
+  function shape(tag, attributes, label) {
+    const element = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    if (label) element.textContent = label;
+    svg.append(element);
+    return element;
+  }
+
+  function select(index) {
+    selected = index;
+    const sample = samples[index];
+    byId("size").textContent = sample.units + " modules";
+    byId("wall-rate").textContent = sample.wall + "%";
+    byId("opening-rate").textContent = sample.opening + "%";
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
+    points.forEach((pair, i) => pair.forEach(p => p.classList.toggle("active", i === index)));
+    guide.setAttribute("x1", buttons[index].dataset.x);
+    guide.setAttribute("x2", buttons[index].dataset.x);
+  }
+
+  samples.forEach(({units, wall, opening, trained}, index) => {
+    const button = document.createElement("button");
+    const description = units + " modules" + (trained ? " (training size)" : "");
+    button.setAttribute("aria-label", description + ", PO Wall " + wall + "%, Find opening " + opening + "%");
+    button.addEventListener("pointerenter", event => {
+      if (event.pointerType === "mouse") select(index);
+    });
+    button.addEventListener("click", () => select(index));
+    button.addEventListener("focus", () => select(index));
+    button.addEventListener("keydown", event => {
+      if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        buttons[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+      }
+    });
+    buttons.push(button);
+    chart.append(button);
+  });
+
+  function render() {
+    const width = chart.clientWidth;
+    const bottom = chart.clientHeight - 33;
+    const left = width < 440 ? 36 : 45;
+    const step = (width - left) / samples.length;
+    const x = i => left + (i + .5) * step;
+    const y = value => 14 + (100 - value) / 30 * (bottom - 14);
+    svg.replaceChildren();
+    samples.forEach((row, i) => {
+      const start = x(i) - step / 2;
+      if (row.trained) shape("rect", { x: start, y: 7, width: step, height: bottom - 7, fill: "#e9efec" });
+      shape("text", {x: x(i), y: bottom + 22, "text-anchor": "middle"}, row.units);
+      const button = buttons[i];
+      button.dataset.x = x(i);
+      button.style.left = start + "px";
+      button.style.width = step + "px";
+    });
+    for (const value of [70, 80, 90, 100]) {
+      shape("text", {x: left - 6, y: y(value) + 4, "text-anchor": "end"}, value + "%");
+      shape("line", {x1: left, x2: width, y1: y(value), y2: y(value)});
+    }
+    guide = shape("line", {y1: 7, y2: bottom, class: "guide"});
+    points = samples.map(() => []);
+    for (const key of ["wall", "opening"]) {
+      const coords = samples.map((row, i) => x(i) + "," + y(row[key]));
+      shape("polyline", {points: coords.join(" "), class: "series " + key});
+      samples.forEach((row, i) => {
+        const marker = key === "wall"
+          ? shape("circle", {cx: x(i), cy: y(row[key]), r: 4.7})
+          : shape("rect", {x: x(i) - 4, y: y(row[key]) - 4, width: 8, height: 8, rx: 1});
+        marker.classList.add("point", key);
+        points[i].push(marker);
+      });
+    }
+    select(selected);
+  }
+
+  render();
+  new ResizeObserver(render).observe(chart);
+  return size => select(samples.findIndex(row => row.units === size));
+}
+
+async function setupTimeline() {
+  const date = new Intl.DateTimeFormat("en-GB", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
+  const response = await fetch("https://brn-dev.github.io/swarmbots-results/timeline.json");
+  if (!response.ok) return;
+  const feed = await response.json();
+  if (feed.version !== 1) return;
+  const events = feed.events.filter(item => item.featured).slice(0, 3);
+  for (const item of events) {
+    const url = new URL(item.url);
+    if (!["https://github.com", "https://brn-dev.github.io"].includes(url.origin)) continue;
+    const entry = document.createElement("li");
+    entry.innerHTML = '<a><time></time><small></small><div><h3></h3><p></p></div><svg><use href="#external"/></svg></a>';
+    entry.querySelector("a").href = url.href;
+    const time = entry.querySelector("time");
+    time.dateTime = item.date;
+    time.textContent = date.format(new Date(item.date));
+    entry.querySelector("small").textContent = item.kind;
+    entry.querySelector("h3").textContent = item.title;
+    entry.querySelector("p").textContent = item.detail;
+    byId("news").append(entry);
+  }
+  byId("fallback").hidden = byId("news").childElementCount > 0;
+}
+
+const copy = byId("copy");
+if (navigator.clipboard) {
+  copy.hidden = false;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.querySelector("code").textContent);
+      copy.textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("code"));
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      copy.textContent = "Selected for copying";
+    }
+    setTimeout(() => { copy.textContent = "Copy commands"; }, 2400);
+  });
+}
+
+const selectSize = setupChart();
+setupDemo(selectSize);
+setupTimeline().catch(() => { byId("fallback").hidden = false; });

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Explore [SwarmBots](https://brn-dev.github.io/swarmbots/) through simulation videos, zero-shot generalization results and a shared project timeline.
+
 ## 0.1.0a4 - 2026-12-09
 
 ### Benchmark tasks and evaluation

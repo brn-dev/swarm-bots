@@ -1,5 +1,7 @@
 # SwarmBots
 
+[Project website](https://brn-dev.github.io/swarmbots/) · [Experiment results](https://brn-dev.github.io/swarmbots-results/) · [Policy diagrams](https://brn-dev.github.io/swarmbots/policy-diagrams/)
+
 SwarmBots is a **GPU-vectorized multi-agent reinforcement-learning benchmark for simulated self-assembling modular robots**. Policies control movement and physical connections: identical robots can move independently, join into load-bearing structures, and separate again during an episode.
 
 The benchmark studies how a team learns to move, assemble, and manipulate objects when its physical connections are part of the control problem. It combines cooperative locomotion, exploration under partial observability, and payload transport in a shared simulation and evaluation interface.
