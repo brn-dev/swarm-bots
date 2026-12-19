@@ -86,9 +86,9 @@ h3 {font-size:22px; letter-spacing:-.035em}
 #tasks button[aria-pressed=true] {border-bottom-color:currentColor; color:var(--green)}
 .counts {gap:10px; font-size:13px; font-weight:500; color:var(--text)}
 #counts {gap:3px; font-size:14px}
-#counts button {height:32px; width:32px; border-radius:6px; font-weight:600}
-#counts button:hover {background:var(--soft)}
-#counts button[aria-pressed=true] {color:white; background:var(--green)}
+:is(#counts,#robots) button {height:32px; width:32px; border-radius:6px; font-weight:600}
+:is(#counts,#robots) button:hover {background:var(--soft)}
+:is(#counts,#robots) button[aria-pressed=true] {color:white; background:var(--green)}
 #tasks button:hover,#examples button:hover {color:var(--copper)}
 .screen {position:relative; background:#344f68; overflow:hidden; border-radius:0 0 13px 13px}
 .toolbar[hidden]+.screen {border-radius:13px}
@@ -97,7 +97,7 @@ video {display:block; width:100%; height:auto; aspect-ratio:16/9}
 #failure a {color:white}
 figcaption {padding:8px 2px 0; gap:10px; min-height:44px; font-size:13px; color:var(--text); font-weight:500}
 figcaption span {background:var(--paper)}
-#examples {gap:4px; white-space:nowrap}
+#examples {gap:4px; white-space:nowrap; margin-left:auto}
 #examples button {display:grid; place-items:center; width:32px; height:32px; font-size:16px; border-radius:5px}
 .tint {background:var(--soft); border-block:1px solid var(--line)}
 .textlink {margin-top:24px}
@@ -130,6 +130,19 @@ caption {text-align:left; color:var(--text); padding-bottom:12px}
 th,td {padding:6px 12px; border-bottom:1px solid var(--line)}
 th:first-child {text-align:left}
 .trained {background:#e2ebe6}
+#generalization {padding-bottom:0; border-bottom:0}
+#generalization .wrap {padding-bottom:clamp(38px,4vw,60px); border-bottom:1px solid #ccd9d5}
+#transfer {padding-top:clamp(38px,4vw,60px); border-top:0}
+#pairs {border-radius:14px; background:white; border:1px solid var(--line); padding:clamp(18px,2vw,30px); font-size:15px}
+.pair-controls,#robots {display:flex; align-items:center; gap:4px; justify-content:space-between}
+.pair-controls {gap:12px; flex-wrap:wrap; margin-bottom:22px}
+#robots {font-size:14px; max-width:100%}
+#robots button {width:clamp(27px,3vw,40px); height:36px}
+#pairs :is(th,td) {padding:12px 4px}
+#pairs tbody th {font-weight:500; color:var(--text)}
+#pairs tbody td {font-weight:600}
+#pairs tbody tr:last-child {background:#f3f6f4}
+#matched {font-size:14px; margin-top:18px}
 .heading {gap:20px; margin:16px 0 22px}
 .heading>* {margin:0}
 .blurb {max-width:760px}
@@ -242,6 +255,13 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
   #chart {height:210px}
   #chart svg {font-size:11px}
   #protocol {margin-top:26px}
+  #pairs {padding:16px 12px}
+  #pairs h3 {font-size:17px}
+  #robots {width:100%; gap:0}
+  #robots button {width:11%; font-size:13px}
+  #pairs :is(th,td) {padding:10px 3px}
+  #pairs thead th:first-child {width:44%}
+  #matched {font-size:13px}
   th,td {padding:7px 3px; font-size:13px}
   pre {padding:16px}
   code {font-size:13px}

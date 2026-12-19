@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Explore [SwarmBots](https://brn-dev.github.io/swarmbots/) through simulation videos, zero-shot generalization results and a shared project timeline.
+- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) shows simulation videos, a project timeline and two zero-shot generalization studies, including a [comparison of deterministic and sampled actions](https://brn-dev.github.io/swarmbots-results/#transfer).
 
 ## 0.1.0a4 - 2026-12-09
 

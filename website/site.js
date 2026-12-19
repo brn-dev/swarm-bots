@@ -26,7 +26,7 @@ function setupDemo(selectSize) {
     for (const button of byId("counts").children) {
       button.setAttribute("aria-pressed", Number(button.textContent) === units);
     }
-    byId("episode").textContent = title + " · " + model + " · " + steps + " steps";
+    byId("episode").textContent = title + " · " + model + " · " + steps + " training steps";
     examples.hidden = total === 1;
     byId("number").textContent = (index + 1) + " / " + total;
     video.setAttribute("aria-label", title + ", " + units + " modules, example " + (index + 1));
@@ -178,9 +178,53 @@ function setupChart() {
   return size => select(samples.findIndex(row => row.units === size));
 }
 
+const resultsUrl = "https://brn-dev.github.io/swarmbots-results/";
+
+async function setupPairs() {
+  const response = await fetch(resultsUrl + "transfer.json");
+  if (!response.ok) return;
+  const study = await response.json();
+  const tasks = ["SwarmBots-POWallMedium-v0", "SwarmBots-FindOpening-v0"];
+  const total = study.episodes_per_seed * study.seeds.length;
+  const buttons = byId("robots");
+
+  function show(size) {
+    const records = tasks.map(task => study.transfer[task].points.find(point => point.units === size));
+    const rows = [
+      ["Deterministic success", p => p.deterministic.success_rate],
+      ["Stochastic success", p => p.stochastic.success_rate],
+      ["Only one mode succeeded", p => (p.paired.deterministic_only + p.paired.stochastic_only) / total],
+    ];
+    byId("pair-size").textContent = size + " robots";
+    byId("paired-scores").replaceChildren(...rows.map(([label, rate]) => {
+      const row = document.createElement("tr");
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = label;
+      row.append(heading);
+      for (const record of records) row.insertCell().textContent = (100 * rate(record)).toFixed(2) + "%";
+      return row;
+    }));
+    for (const button of buttons.children) {
+      button.setAttribute("aria-pressed", Number(button.textContent) === size);
+    }
+  }
+
+  for (const size of study.sizes) {
+    const button = document.createElement("button");
+    button.textContent = size;
+    button.addEventListener("click", () => show(size));
+    buttons.append(button);
+  }
+  byId("matched").textContent = "Each task and swarm size had " + total.toLocaleString("en-US") +
+    " pairs. All three policies ran in both modes from the same " + study.episodes_per_seed + " starts.";
+  show(10);
+  byId("pairs").hidden = false;
+}
+
 async function setupTimeline() {
   const date = new Intl.DateTimeFormat("en-GB", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
-  const response = await fetch("https://brn-dev.github.io/swarmbots-results/timeline.json");
+  const response = await fetch(resultsUrl + "timeline.json");
   if (!response.ok) return;
   const feed = await response.json();
   if (feed.version !== 1) return;
@@ -222,4 +266,5 @@ if (navigator.clipboard) {
 
 const selectSize = setupChart();
 setupDemo(selectSize);
+setupPairs().catch(() => { byId("pairs").hidden = true; });
 setupTimeline().catch(() => { byId("fallback").hidden = false; });
