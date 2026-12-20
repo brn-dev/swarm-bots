@@ -222,7 +222,7 @@ class MJWWallScenario(BaseMJWScenario):
         return make_observation_space(
             self,
             global_obs_dim=int(self.wall_height_observable),
-            hidden_local_vars_dim=self.total_thresholds,
+            hidden_local_vars_dim=self.total_thresholds + int(self.wall_climb_reward_weight != 0.0),
             hidden_global_vars_dim=1,
         )
 

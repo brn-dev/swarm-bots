@@ -198,7 +198,7 @@ class GSDEActionDist(ContinuousActionDist, TemporallyCorrelatedActionDist):
         floor_noise = exploration_noise[..., -1, :].to(noise.dtype) * math.sqrt(self.epsilon)
         return noise + floor_noise, None
 
-    def _std_values_for_metrics(self, agent_mask: torch.Tensor | None) -> torch.Tensor:
+    def _std_values_for_metrics(self) -> torch.Tensor:
         return self._get_std_matrix(self.log_stds)
 
     def _get_std_matrix(self, log_stds: torch.Tensor) -> torch.Tensor:

@@ -18,6 +18,7 @@ from swarmbots.learn.algos.mat_qcx.mat_qcx_policy import MATQCXPolicyConfig
 from swarmbots.learn.algos.off_policy.actor_heads import TMASACActorHeadKind
 from swarmbots.learn.algos.off_policy.actor_state_critic import ActorStateCriticInputConfig
 from swarmbots.learn.algos.ppo.ppo_policy import PPOPolicyConfig
+from swarmbots.learn.algos.r_mat.r_mat_qcx_policy import RMATQCXPolicyConfig
 from swarmbots.learn.algos.sac.tmasac_policy import TMASACPolicyConfig
 from swarmbots.learn.algos.td3.td3_policy import TD3PolicyConfig
 from swarmbots.learn.algos.world_modeling.next_obs_pred_ppo_wrapper import NOPWorldModelConfig
@@ -39,7 +40,7 @@ class ScaleLayout:
     name: str
     main_parameters: int
     nop_parameters: int
-    version: str
+    version_prefix: str
     width: int
     mlp_latent_width: int
     ff_width: int
@@ -53,6 +54,11 @@ class ScaleLayout:
     orig_decoder_ff_width: int
     decoder_width: int
     qcx_ff_width: int
+    mat_qcx_encoder_ff: int
+    mat_qcx_decoder_ff: int
+    shared_encoder_target: int
+    mat_qcx_shared_encoder_target: int
+    shared_critic_ff: int
     critic_width: int
     critic_ff: int
     state_bridge_width: int
@@ -68,6 +74,7 @@ class ScaleLayout:
     nop_layers: int
     nop_projection: tuple[int, ...]
     nop_predictors: tuple[int, ...]
+    revision: int = 1
     nop_ff_layers: int = 1
     decoder_layers: int = 1
     actor_head_blocks: int = 1
@@ -75,6 +82,10 @@ class ScaleLayout:
     mat_actor_temporal_hidden_dim: int | None = None
     lstm_actor_temporal_hidden_dim: int | None = None
     slstm_actor_temporal_hidden_dim: int | None = None
+
+    @property
+    def version(self) -> str:
+        return f"{self.version_prefix}-v{self.revision}"
 
     @property
     def slug(self) -> str:
@@ -88,6 +99,8 @@ class ScaleLayout:
 # These are reviewed declarations, not widths generated from a multiplier.
 # Encoder widths vary with depth to preserve local/communication capacity ratios:
 # actor FFs have about twice the attention weights, critic FFs about the same.
+# Feed-forward MAT-QCX reallocates encoder FF capacity to a second decoder
+# block. Shared variants compensate for the wider critic input in its FFs.
 # Dense LSTM widths use multiples of eight and match complete TMASAC totals to
 # headwise sLSTM, including temporal projections and critic state conditioning.
 # Small NOP retains the 256-wide bridge and 192-wide prediction MLPs and
@@ -97,7 +110,7 @@ SCALE_LAYOUTS = {
         name="2.5M NOP0.75M",
         main_parameters=2_500_000,
         nop_parameters=750_000,
-        version="2.5+0.75M-v1",
+        version_prefix="2.5+0.75M",
         width=176,
         mlp_latent_width=192,
         ff_width=384,
@@ -111,6 +124,11 @@ SCALE_LAYOUTS = {
         orig_decoder_ff_width=320,
         decoder_width=128,
         qcx_ff_width=256,
+        mat_qcx_encoder_ff=232,
+        mat_qcx_decoder_ff=256,
+        shared_encoder_target=840_000,
+        mat_qcx_shared_encoder_target=600_000,
+        shared_critic_ff=504,
         critic_width=248,
         critic_ff=528,
         state_bridge_width=192,
@@ -134,7 +152,7 @@ SCALE_LAYOUTS = {
         name="5M-2L NOP1M",
         main_parameters=5_000_000,
         nop_parameters=1_000_000,
-        version="5M-2L+1M-v1",
+        version_prefix="5M-2L+1M",
         width=256,
         mlp_latent_width=256,
         ff_width=424,
@@ -148,6 +166,11 @@ SCALE_LAYOUTS = {
         orig_decoder_ff_width=472,
         decoder_width=160,
         qcx_ff_width=392,
+        mat_qcx_encoder_ff=360,
+        mat_qcx_decoder_ff=400,
+        shared_encoder_target=1_730_000,
+        mat_qcx_shared_encoder_target=1_310_000,
+        shared_critic_ff=702,
         critic_width=380,
         critic_ff=748,
         state_bridge_width=256,
@@ -174,7 +197,7 @@ SCALE_LAYOUTS.update({
     "5M-3L NOP1M": replace(
         SCALE_LAYOUTS[DEFAULT_MODEL_SCALE],
         name="5M-3L NOP1M",
-        version="5M-3L+1M-v1",
+        version_prefix="5M-3L+1M",
         layers=3,
         width=212,
         ff_width=384,
@@ -182,6 +205,10 @@ SCALE_LAYOUTS.update({
         actor_ff_width=424,
         actor_head_ff_width=616,
         qcx_ff_width=432,
+        mat_qcx_encoder_ff=304,
+        mat_qcx_decoder_ff=432,
+        mat_qcx_shared_encoder_target=1_320_000,
+        shared_critic_ff=608,
         orig_decoder_ff_width=512,
         orig_v=(256, 616),
         critic_width=316,
@@ -195,7 +222,7 @@ SCALE_LAYOUTS.update({
         name="10M-3L NOP2M",
         main_parameters=10_000_000,
         nop_parameters=2_000_000,
-        version="10M-3L+2M-v1",
+        version_prefix="10M-3L+2M",
         width=304,
         mlp_latent_width=384,
         ff_width=776,
@@ -209,6 +236,11 @@ SCALE_LAYOUTS.update({
         orig_decoder_ff_width=656,
         decoder_width=192,
         qcx_ff_width=560,
+        mat_qcx_encoder_ff=480,
+        mat_qcx_decoder_ff=592,
+        shared_encoder_target=3_550_000,
+        mat_qcx_shared_encoder_target=2_890_000,
+        shared_critic_ff=852,
         critic_width=440,
         critic_ff=892,
         state_bridge_width=384,
@@ -235,7 +267,7 @@ SCALE_LAYOUTS.update({
     "10M-4L NOP2M": replace(
         SCALE_LAYOUTS["10M-3L NOP2M"],
         name="10M-4L NOP2M",
-        version="10M-4L+2M-v1",
+        version_prefix="10M-4L+2M",
         layers=4,
         width=264,
         ff_width=608,
@@ -243,6 +275,11 @@ SCALE_LAYOUTS.update({
         actor_ff_width=536,
         actor_head_ff_width=776,
         qcx_ff_width=600,
+        mat_qcx_encoder_ff=428,
+        mat_qcx_decoder_ff=616,
+        shared_encoder_target=3_570_000,
+        mat_qcx_shared_encoder_target=2_920_000,
+        shared_critic_ff=760,
         orig_decoder_ff_width=696,
         orig_v=(512, 780),
         critic_width=384,
@@ -255,7 +292,7 @@ SCALE_LAYOUTS.update({
     "10M-5L NOP2M": replace(
         SCALE_LAYOUTS["10M-3L NOP2M"],
         name="10M-5L NOP2M",
-        version="10M-5L+2M-v1",
+        version_prefix="10M-5L+2M",
         layers=5,
         width=240,
         ff_width=488,
@@ -263,6 +300,10 @@ SCALE_LAYOUTS.update({
         actor_ff_width=472,
         actor_head_ff_width=856,
         qcx_ff_width=628,
+        mat_qcx_encoder_ff=376,
+        mat_qcx_decoder_ff=632,
+        mat_qcx_shared_encoder_target=2_910_000,
+        shared_critic_ff=684,
         orig_decoder_ff_width=724,
         orig_v=(512, 852),
         critic_width=348,
@@ -613,9 +654,23 @@ def _off_policy(config: Any, layout: ScaleLayout) -> Any:
     return replace(config, **updates)
 
 
-def model_config_at_scale(config: PolicyConfig, scale: str = DEFAULT_MODEL_SCALE) -> PolicyConfig:
-    """Choose a reviewed layout by architecture, never by observed counts."""
+def _policy_layout(config: PolicyConfig, scale: str) -> ScaleLayout:
     layout = _layout(scale)
+    if isinstance(config, MATQCXPolicyConfig) and not isinstance(config, RMATQCXPolicyConfig):
+        layout = replace(
+            layout,
+            revision=2,
+            actor_ff_width=layout.mat_qcx_encoder_ff,
+            decoder_layers=2,
+            qcx_ff_width=layout.mat_qcx_decoder_ff,
+            shared_encoder_target=layout.mat_qcx_shared_encoder_target,
+        )
+    if getattr(config, "shared_encoder", False):
+        layout = replace(layout, critic_ff=layout.shared_critic_ff)
+    return layout
+
+
+def _resolve_config(config: PolicyConfig, layout: ScaleLayout) -> PolicyConfig:
     if isinstance(config, (PPOPolicyConfig, MAPPOPolicyConfig)):
         return _mlp_on_policy(config, layout)
     if isinstance(config, (TMASACPolicyConfig, TD3PolicyConfig)):
@@ -625,23 +680,45 @@ def model_config_at_scale(config: PolicyConfig, scale: str = DEFAULT_MODEL_SCALE
     raise TypeError(f"Unsupported policy configuration: {type(config).__name__}")
 
 
+def model_config_at_scale(config: PolicyConfig, scale: str = DEFAULT_MODEL_SCALE) -> PolicyConfig:
+    """Choose a reviewed layout by architecture, never by observed counts."""
+    return _resolve_config(config, _policy_layout(config, scale))
+
+
 def make_policy_at_scale(policy_class: type[BasePolicy], env: Any, config: PolicyConfig, scale: str) -> BasePolicy:
-    layout = _layout(scale)
-    resolved = model_config_at_scale(config, scale)
+    layout = _policy_layout(config, scale)
+    resolved = _resolve_config(config, layout)
     policy = policy_class(env=env, config=resolved)
     flattened_ppo = isinstance(config, PPOPolicyConfig)
-    shared = flattened_ppo or getattr(config, "shared_encoder_config", None) is not None
+    shared_public = getattr(config, "shared_encoder", False)
+    actor_budget = layout.main_parameters * 2 // 5
+    critic_budget = layout.main_parameters - actor_budget
+    if shared_public:
+        # The complete actor stays the same size as its independent counterpart.
+        shared_budget = layout.shared_encoder_target
+        private_actor = actor_budget - shared_budget
+        private_critic = critic_budget
+    elif flattened_ppo or getattr(config, "shared_encoder_config", None) is not None:
+        shared_budget = layout.main_parameters * 2 // 5
+        private_actor = actor_budget - shared_budget // 2
+        private_critic = critic_budget - shared_budget // 2
+    else:
+        shared_budget = 0
+        private_actor = actor_budget
+        private_critic = critic_budget
     policy.model_scale = {
         "name": layout.name,
         "layout_version": layout.version,
         "depth_scope": "flattened_mlp" if flattened_ppo else "encoder",
-        "actor_budget_excludes": ["decoder_attention"],
+        "actor_budget_excludes": ["one_decoder_block_attention" if layout.decoder_layers == 2 else "decoder_attention"],
         "requested": {"policy": layout.main_parameters, "nop": layout.nop_parameters},
         "role_targets": {
-            "shared_encoder": layout.main_parameters * 2 // 5 if shared else 0,
-            "actor": layout.main_parameters // 5 if shared else layout.main_parameters * 2 // 5,
-            "critic": layout.main_parameters * 2 // 5 if shared else layout.main_parameters * 3 // 5,
+            "shared_encoder": shared_budget,
+            "actor": private_actor,
+            "critic": private_critic,
         },
-        "attributed_targets": {"actor": layout.main_parameters * 2 // 5, "critic": layout.main_parameters * 3 // 5},
+        "attributed_targets": {"actor": actor_budget, "critic": critic_budget},
     }
+    if shared_public:
+        policy.model_scale["shared_encoder_attribution"] = "actor"
     return policy

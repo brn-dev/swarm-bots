@@ -1,21 +1,24 @@
 from collections.abc import Iterator
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 import csv
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 import torch
 from gymnasium import spaces
 
+from swarmbots.learn.action_dists.action_dist import ActionMetricsSplitterInput
+from swarmbots.learn.action_dists.hybrid_action_dist import HybridActionDistribution
 from swarmbots.learn.action_dists.predicted_std_gaussian_action_dist import PredictedStdGaussianConfig
 from swarmbots.learn.algos.mat.mat_encoder import MATEncoderConfig
 from swarmbots.learn.algos.mat_qcx.mat_qcx_decoder import MATQCXDecoderConfig
 from swarmbots.learn.algos.off_policy.actor_heads import TMASACActorHeadConfig, TMASACActorHeadKind
 from swarmbots.learn.algos.off_policy.nop import SACNOPConfig
+from swarmbots.learn.algos.off_policy.recurrent import _slice_segment
 from swarmbots.learn.algos.off_policy.replay_buffer import OffPolicyReplayBatch
 from swarmbots.learn.algos.sac.recurrent_sac import RecurrentSAC
 from swarmbots.learn.algos.sac.recurrent_tmasac_policy import RecurrentTMASACPolicy
@@ -163,6 +166,106 @@ def test_rollout_diagnostics_describe_the_collected_policy_before_replay_trainin
         env.close()
 
 
+def _make_replay_batch() -> OffPolicyReplayBatch:
+    return OffPolicyReplayBatch(
+        local_obs=torch.randn(2, 3, 3), global_obs=torch.randn(2, 1),
+        hidden_local_vars=torch.empty(2, 3, 0), hidden_global_vars=torch.empty(2, 0),
+        agent_mask=torch.tensor([[True, True, False], [True, False, False]]),
+        actions=torch.zeros(2, 3, 1), rewards=torch.zeros(2),
+        terminations=torch.zeros(2, dtype=torch.bool), truncations=torch.zeros(2, dtype=torch.bool),
+        previous_actions=None, next_local_obs=torch.randn(2, 3, 3), next_global_obs=torch.randn(2, 1),
+        next_hidden_local_vars=torch.empty(2, 3, 0), next_hidden_global_vars=torch.empty(2, 0),
+        next_agent_mask=torch.tensor([[True, False, False], [True, True, False]]),
+    )
+
+
+def _policy_mask_cache(policy: TMASACPolicy, *, enabled: bool) -> AbstractContextManager[Any]:
+    if enabled:
+        return nullcontext()
+    return patch.object(type(policy), "action_dist_metrics_agent_mask", PropertyMock(return_value=None))
+
+
+@pytest.mark.parametrize("cache_agent_mask", [False, True])
+@pytest.mark.parametrize("actor_action_samples,target_action_samples", [(1, 1), (2, 3)])
+def test_sac_replay_diagnostics_use_final_batch_origins_including_terminals(
+        actor_action_samples: int,
+        target_action_samples: int,
+        cache_agent_mask: bool,
+) -> None:
+    torch.manual_seed(42)
+    env = _make_env()
+    policy = _make_policy(env)
+    updates_at_reporting: list[int] = []
+
+    def split_actions(values: torch.Tensor) -> dict[str, torch.Tensor]:
+        updates_at_reporting.append(algorithm.n_total_updates)
+        return {"motor": values}
+
+    algorithm = SAC(
+        policy, env, buffer_capacity_per_env=4, learning_starts=0, batch_size=2,
+        actor_action_samples=actor_action_samples, target_action_samples=target_action_samples,
+        policy_delay=3, train_device="cpu", rollout_device="cpu", replay_storage_device="cpu",
+        metrics_action_splitters=split_actions,
+    )
+    batch = _make_replay_batch()
+    batch.terminations[0] = True
+    batch.actions[batch.agent_mask] = 0.25
+    with torch.no_grad():
+        policy.action_log_prob(
+            local_obs=batch.local_obs, global_obs=batch.global_obs, agent_mask=batch.agent_mask,
+            deterministic=True,
+        )
+        origin = policy.action_dist.distributions[0].distribution
+        expected_std = origin.stddev[batch.agent_mask]
+        expected_entropy = origin.entropy()[batch.agent_mask].mean().item()
+
+    batches = [(_make_replay_batch(), None, False), (batch, None, False)]
+    with (
+        patch.object(algorithm, "_sample_training_batches", side_effect=batches),
+        patch.object(policy, "action_log_prob", wraps=policy.action_log_prob) as sample,
+        _policy_mask_cache(policy, enabled=cache_agent_mask),
+    ):
+        metrics = algorithm.train(gradient_steps=2)
+
+    assert sample.call_count == 4
+    assert metrics["replay_act0_motor"].n == batch.agent_mask.sum().item()
+    assert metrics["replay_act0_motor"].mean == pytest.approx(0.25)
+    assert metrics["replay_act0_ent_normal"] == pytest.approx(expected_entropy)
+    assert metrics["replay_std0_motor"].n == actor_action_samples * expected_std.numel()
+    assert metrics["replay_std0_motor"].mean == pytest.approx(expected_std.mean().item())
+    assert set(updates_at_reporting) == {2}
+
+
+def test_sac_custom_metrics_receive_origin_distribution_and_stored_actions() -> None:
+    class CustomDistribution(HybridActionDistribution):
+        def get_metrics(
+            self, actions: torch.Tensor, action_splitter: ActionMetricsSplitterInput = None,
+            *, agent_mask: torch.Tensor | None = None,
+        ) -> dict[str, Any]:
+            std = self.distributions[0].distribution.stddev
+            return {"custom_std": std[agent_mask].mean().item(), "count": actions.numel()}
+
+    env = _make_env()
+    policy = _make_policy(env)
+    policy.action_dist = CustomDistribution(
+        policy.action_dist.latent_dim, policy.action_dist.action_space, PredictedStdGaussianConfig(base_std=.5),
+    )
+    algorithm = SAC(
+        policy, env, buffer_capacity_per_env=4, learning_starts=0, batch_size=2,
+        train_device="cpu", rollout_device="cpu", replay_storage_device="cpu",
+    )
+    batch = _make_replay_batch()
+    with torch.no_grad():
+        policy.action_log_prob(
+            local_obs=batch.local_obs, global_obs=batch.global_obs, agent_mask=batch.agent_mask, deterministic=True,
+        )
+        expected = policy.action_dist.distributions[0].distribution.stddev[batch.agent_mask].mean().item()
+    with patch.object(algorithm, "_sample_training_batches", return_value=(batch, None, False)):
+        metrics = algorithm.train(gradient_steps=1)
+    assert metrics["replay_count"] == batch.agent_mask.sum().item()
+    assert metrics["replay_custom_std"] == pytest.approx(expected)
+
+
 def test_sac_keeps_its_entropy_objective_and_automatic_temperature_updates() -> None:
     env = _make_env()
     policy = _make_policy(env)
@@ -174,16 +277,7 @@ def test_sac_keeps_its_entropy_objective_and_automatic_temperature_updates() -> 
         replay_compile_tensor_operations=False, sac_compile_tensor_operations=False,
         sac_compile_optimizer_steps=False,
     )
-    batch = OffPolicyReplayBatch(
-        local_obs=torch.randn(2, 3, 3), global_obs=torch.randn(2, 1),
-        hidden_local_vars=torch.empty(2, 3, 0), hidden_global_vars=torch.empty(2, 0),
-        agent_mask=torch.tensor([[True, True, False], [True, False, False]]),
-        actions=torch.zeros(2, 3, 1), rewards=torch.zeros(2),
-        terminations=torch.zeros(2, dtype=torch.bool), truncations=torch.zeros(2, dtype=torch.bool),
-        previous_actions=None, next_local_obs=torch.randn(2, 3, 3), next_global_obs=torch.randn(2, 1),
-        next_hidden_local_vars=torch.empty(2, 3, 0), next_hidden_global_vars=torch.empty(2, 0),
-        next_agent_mask=torch.tensor([[True, False, False], [True, True, False]]),
-    )
+    batch = _make_replay_batch()
     original_temperature = algorithm.log_ent_coef.detach().clone()
     metrics, _, _ = algorithm._train_step(batch, global_update_idx=0)
 
@@ -196,14 +290,18 @@ def test_sac_keeps_its_entropy_objective_and_automatic_temperature_updates() -> 
     )
 
 
-@pytest.mark.parametrize("sampling_path", ["recurrent", "compiled", "shared", "segment"])
-@pytest.mark.parametrize("has_truncation", [False, True])
+@pytest.mark.parametrize("sampling_path", ["recurrent", "uncached", "compiled", "shared", "segment"])
+@pytest.mark.parametrize("has_truncation,actor_action_samples,target_action_samples", [
+    (False, 1, 1), (True, 1, 1), (True, 2, 3),
+])
 @pytest.mark.parametrize("has_agent_mask", [False, True])
 @pytest.mark.usefixtures("isolated_compiler_cache")
-def test_recurrent_replay_diagnostics_exclude_unused_successor_rows(
+def test_recurrent_replay_diagnostics_use_valid_learning_origins(
         sampling_path: str,
         has_truncation: bool,
         has_agent_mask: bool,
+        actor_action_samples: int,
+        target_action_samples: int,
 ) -> None:
     torch.manual_seed(42)
     env = _make_rollout_env()
@@ -229,34 +327,51 @@ def test_recurrent_replay_diagnostics_exclude_unused_successor_rows(
         with compile_context:
             policy = policy_class(env, replace(config, compile_modules=sampling_path == "compiled"))
             algorithm = RecurrentSAC(
-                policy, env, burn_in_steps=0, learning_steps=3, temporal_state_store_interval=1,
+                policy, env, burn_in_steps=1, learning_steps=3, temporal_state_store_interval=1,
+                actor_action_samples=actor_action_samples, target_action_samples=target_action_samples,
                 buffer_capacity_per_env=8, learning_starts=0, rollout_steps_per_iteration=6,
                 batch_size=2, learning_rate_warmup_updates=0,
                 train_device="cpu", rollout_device="cpu", replay_storage_device="cpu",
             )
         batch = _make_segment_batch(
-            batch_size=2, sequence_length=3, n_agents=env.n_agents, local_obs_dim=env.local_obs_dim,
+            batch_size=2, sequence_length=4, n_agents=env.n_agents, local_obs_dim=env.local_obs_dim,
             global_obs_dim=env.global_obs_dim, hidden_local_vars_dim=env.hidden_local_vars_dim,
             hidden_global_vars_dim=env.hidden_global_vars_dim, action_dim=env.action_space.total_agent_action_dim,
         )
         batch.train_mask[0, -1] = False
-        batch.truncations[0, 1] = has_truncation
+        batch.truncations[0, 2] = has_truncation
+        batch.terminations[1, -1] = True
         if has_agent_mask:
             batch.agent_mask[..., -1] = False
             batch.next_agent_mask[..., -1] = False
         else:
             batch = replace(batch, agent_mask=None, next_agent_mask=None)
-        valid_targets = torch.tensor([False, True, has_truncation, False]).unsqueeze(-1).expand(4, env.n_agents).clone()
+        learning_batch = _slice_segment(batch, 1, 4)
+        valid = learning_batch.train_mask.unsqueeze(-1).expand(2, 3, env.n_agents).clone()
         if has_agent_mask:
-            valid_targets[..., -1] = False
+            valid[..., -1] = False
+        with torch.no_grad():
+            algorithm._learning_sequence_actions(
+                batch=learning_batch, initial_state=algorithm._burn_in_states(batch)[0],
+                state_output_indices=algorithm._padded_truncation_indices(learning_batch)[0],
+            )
+            origins = [dist.distribution for dist in policy.action_dist.distributions]
 
-        with patch.object(algorithm, "_sample_training_batches", return_value=(batch, None, False)):
+        with (
+            patch.object(algorithm, "_sample_training_batches", return_value=(batch, None, False)),
+            _policy_mask_cache(policy, enabled=sampling_path != "uncached"),
+        ):
             metrics = algorithm.train(gradient_steps=1)
 
         assert metrics["updates"] == 1
-        for index, distribution in enumerate(policy.action_dist.distributions):
-            expected_entropy = distribution.distribution.entropy()[valid_targets].mean().item()
-            expected_stds = distribution.distribution.stddev[valid_targets]
+        expected_actions = learning_batch.actions[valid].split(policy.action_dist.action_dims, dim=-1)
+        if actor_action_samples > 1:
+            valid = valid.unsqueeze(0).expand(actor_action_samples, *valid.shape)
+        for index, distribution in enumerate(origins):
+            expected_entropy = distribution.entropy()[valid].mean().item()
+            expected_stds = distribution.stddev[valid]
+            assert metrics[f"replay_act{index}"].n == expected_actions[index].numel()
+            assert metrics[f"replay_act{index}"].mean == pytest.approx(expected_actions[index].mean().item())
             assert metrics[f"replay_act{index}_ent_normal"] == pytest.approx(expected_entropy)
             std_metrics = metrics[f"replay_std{index}"]
             assert std_metrics.n == expected_stds.numel()

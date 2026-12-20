@@ -43,16 +43,32 @@ def test_public_action_distributions_include_only_the_supported_families() -> No
 
 
 def test_release_versions_match() -> None:
-    pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    project_version = pyproject["project"]["version"]
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    project_version = project["version"]
 
     citation = (PROJECT_ROOT / "CITATION.cff").read_text(encoding="utf-8")
     citation_match = re.search(r"^version:\s*[\"']?([^\s\"']+)[\"']?\s*$", citation, flags=re.MULTILINE)
     assert citation_match is not None
     assert citation_match.group(1) == project_version
 
+    bibtex = (PROJECT_ROOT / "CITATION.bib").read_text(encoding="utf-8")
+    assert re.findall(r"^\s*version\s*=\s*\{([^}]+)\}", bibtex, flags=re.MULTILINE) == [project_version]
+
     changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert re.search(rf"^## {re.escape(project_version)}(?:\s|$)", changelog, flags=re.MULTILINE)
+    latest_release = re.search(r"^## (\S+) - (\d{4}-\d{2}-\d{2})$", changelog, flags=re.MULTILINE)
+    assert latest_release is not None
+    assert latest_release.group(1) == project_version
+    assert f"date-released: {latest_release.group(2)}" in citation.splitlines()
+
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    learning = (PROJECT_ROOT / "docs/learning.md").read_text(encoding="utf-8")
+    assert f'"{project["name"]}=={project_version}"' in readme
+    assert f'"{project["name"]}[wandb,prompt]=={project_version}"' in learning
+
+    repository = project["urls"]["Repository"].removesuffix(".git")
+    release_docs = f"{repository}/tree/v{project_version}/docs"
+    assert release_docs in readme
+    assert release_docs in (PROJECT_ROOT / "docs/README.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("other_distribution_installed", [False, True])

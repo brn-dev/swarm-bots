@@ -206,6 +206,8 @@ def assign_ports(diagram: Diagram) -> None:
             edge.source_port, edge.target_port = "right", "top"
         elif (edge.source, edge.target) == ("public", "q_inputs"):
             edge.source_port, edge.target_port = "bottom", "left"
+        elif (edge.source, edge.target) == ("actor_encoder", "nop_bridge"):
+            edge.source_port, edge.target_port = "top", "left"
         elif edge.source == "public" and target.role == "critic":
             edge.source_port, edge.target_port = "bottom", "left"
         elif edge.target == "q_features" and source.x == target.x:
@@ -406,6 +408,10 @@ def route_connections(diagram: Diagram) -> None:
         elif (edge.source, edge.target) == ("actions", "q_inputs"):
             rail = diagram.lanes[1].y - 25
             stops.extend([(diagram.width - 30, first[1]), (diagram.width - 30, rail), (last[0], rail)])
+        elif (edge.source, edge.target) == ("actor_encoder", "nop_bridge"):
+            # Bypass both public and privileged inputs to the private critic.
+            rail = diagram.lanes[0].y - 30
+            stops.extend([(first[0], rail), (30, rail), (30, last[1])])
         elif edge.target == "q_features":
             returns = [connection for connection in diagram.edges if connection.target == "q_features"]
             left = nodes[edge.target].x + nodes[edge.target].width

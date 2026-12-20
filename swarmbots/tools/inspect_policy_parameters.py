@@ -200,7 +200,7 @@ def allocation_doc_link(output_dir: Path, guide_path: Path) -> str:
             return os.path.relpath(guide_path.resolve(), output_dir.resolve()).replace("\\", "/")
         except ValueError:
             pass
-    return "https://github.com/brn-dev/swarm-bots/blob/main/docs/policy_parameters/model_scale.md"
+    return "https://github.com/brn-dev/swarmbots/blob/main/docs/policy_parameters/model_scale.md"
 
 
 def render_report(report: dict[str, Any], *, allocation_doc: str = "model_scale.md") -> str:
@@ -220,15 +220,15 @@ def render_report(report: dict[str, Any], *, allocation_doc: str = "model_scale.
         "It excludes all frozen parameters, including target networks. "
         "Trainable excludes frozen parameters. Actor execution needs actor + shared encoder. "
         "Counts describe the entire policy, not a separate network per agent. "
-        "For model-scale allocation, half of the shared encoder is attributed to each side: "
-        "actor + shared/2 targets 40% and critic + shared/2 targets 60% of the main budget by default. "
+        "Shared MAPPO and MAT charge the public encoder to the actor's 40% base budget. "
+        "Flattened PPO splits its shared encoder equally between the actor and critic budgets. "
         "The additive columns below show the unique physical counts, with the shared encoder kept separate. "
         "Buffers (including normalization/PopArt state), optimizer state, replay, and activations are excluded. "
         "Parameter MiB below uses the tensors' actual dtypes and is not runtime or checkpoint memory.", "",
         "Supported model scales select fixed, reviewed architecture layouts; counts depend on task inputs and are not fitted at construction. "
         "Depth labels count actor/critic encoder blocks; decoder/head depth is separate. "
-        "Scale names describe base feed-forward references excluding actor decoder attention. "
-        "Recurrent and gated presets retain matched backbones and add capacity; "
+        "Autoregressive actors allow one block of decoder attention above the base budget. "
+        "Recurrent and gated presets add capacity; "
         "fixed TMASAC LSTM/sLSTM layouts use different memory widths to match complete main counts. "
         f"See [model-scale allocation]({allocation_doc}) for the sizing rules. These are the registered preset defaults "
         "unless overrides below are nonempty. A residual-connection ablation can have the same count.", "",
@@ -264,8 +264,8 @@ def render_report(report: dict[str, Any], *, allocation_doc: str = "model_scale.
         "Attention's matrix operations can add substantial compute without additional parameters. "
         "Matching MLP + linear totals alone can also hide different actor/critic allocations or layer shapes; "
         "use the role and module breakdowns when choosing an experimental control.", "",
-        "Actor decoder attention is additional capacity above the matched actor backbone/non-attention head budget. "
-        "Its column is a subset of Attention and is already included in the online total.", "",
+        "The decoder column counts all actor decoder attention, already included in Attention and the online total. "
+        "Feed-forward MAT-QCX reallocates encoder parameters to its second decoder block.", "",
         "| Variant | Actor MLP + linear | Critic MLP + linear | Shared MLP + linear | Total MLP + linear | Attention | Decoder attention (included) | Recurrent | Remainder | Online total | Trainable − NOP |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ])

@@ -27,6 +27,7 @@ from tests.test_same_step_pipeline import _AgentMaskRolloutEnv, _ConstantValuePo
 
 @pytest.mark.parametrize("variant", [
     "ppo", "mappo__deepset_critic", "mat_orig", "mat_ind", "mat_dec", "mat_qcx", "mat_ind__lstm", "mat_qcx__lstm",
+    "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
 ])
 def test_ppo_ignores_missing_actions_in_inactive_agent_and_time_slots(variant: str) -> None:
     torch.manual_seed(219)

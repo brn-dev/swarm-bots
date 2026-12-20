@@ -8,6 +8,7 @@ from gymnasium import spaces
 
 from swarmbots.learn.action_dists.action_dist import (
     ActionDist,
+    ActionMetricInputs,
     AGENT_ACTIONS_DIM,
     ActionNetInitialization,
     ActionMetricsSplitter,
@@ -389,6 +390,14 @@ class HybridActionDistribution(ActionDist):
         log_probs = torch.stack(log_prob_parts, dim=-1).sum(dim=-1)
         return actions, log_probs
 
+    def snapshot_metric_inputs(self) -> tuple[ActionMetricInputs, ...] | None:
+        # Custom metric implementations can depend on live state that the built-in snapshots do not contain.
+        if type(self).get_metrics is not HybridActionDistribution.get_metrics or any(
+            type(dist).get_metrics is not ActionDist.get_metrics for dist in self.distributions
+        ):
+            return None
+        return tuple(dist.metric_inputs() for dist in self.distributions)
+
     @torch.no_grad()
     def get_metrics(
             self,
@@ -396,13 +405,14 @@ class HybridActionDistribution(ActionDist):
             action_splitter: ActionMetricsSplitterInput = None,
             *,
             agent_mask: torch.Tensor | None = None,
+            inputs: tuple[ActionMetricInputs, ...] | None = None,
     ) -> dict[str, Any]:
         splitters = self._resolve_action_splitters(action_splitter)
         split_actions = torch.split(actions, self.action_dims, dim=AGENT_ACTIONS_DIM)
 
         metrics: dict[str, Any] = {}
         for i, (dist, dist_actions, dist_splitter) in enumerate(
-                zip(self.distributions, split_actions, splitters, strict=True)
+                zip(self.distributions if inputs is None else inputs, split_actions, splitters, strict=True)
         ):
             for metric_name, metric_value in dist.get_metrics(
                 dist_actions, dist_splitter, agent_mask=agent_mask,

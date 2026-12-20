@@ -19,7 +19,10 @@ def single_thread() -> Iterator[None]:
     torch.set_num_threads(previous)
 
 
-@pytest.mark.parametrize("variant", ["ppo", "mappo__deepset_critic", "mat_ind", "mat_dec", "mat_qcx", "mat_orig"])
+@pytest.mark.parametrize("variant", [
+    "ppo", "mappo__deepset_critic", "mat_ind", "mat_dec", "mat_qcx", "mat_orig",
+    "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
+])
 @pytest.mark.parametrize("training", [False, True])
 @pytest.mark.parametrize("padding", [torch.nan, torch.inf])
 def test_inactive_padding_preserves_active_actions_and_gradients(

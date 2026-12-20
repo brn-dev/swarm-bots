@@ -312,11 +312,12 @@ def build_on_policy(
                 **context.distribution_options(),
             ),
         )
-    if policy_variant == "mappo__deepset_critic":
+    if policy_variant in {"mappo__deepset_critic", "mappo__shared"}:
         return context.build(
             MAPPOPolicy,
             env=env,
             config=MAPPOPolicyConfig(
+                shared_encoder=policy_variant == "mappo__shared",
                 actor_config=MAPPOActorConfig(
                     hidden_dims=[768, 512, 512, 384],
                     latent_dim=256,
@@ -369,13 +370,14 @@ def build_on_policy(
         **context.distribution_options(),
     )
     recurrent = _is_recurrent_policy_variant(policy_variant)
-    if policy_variant in {"mat_qcx", "mat_qcx__lstm"}:
+    if policy_variant in {"mat_qcx", "mat_qcx__shared", "mat_qcx__lstm"}:
         policy_class = RMATQCXPolicy if recurrent else MATQCXPolicy
         config_class = RMATQCXPolicyConfig if recurrent else MATQCXPolicyConfig
         return context.build(
             policy_class,
             env=env,
             config=config_class(
+                shared_encoder=policy_variant == "mat_qcx__shared",
                 encoder_config=encoders.recurrent_actor if recurrent else encoders.feedforward,
                 critic_encoder_config=rmat_critic_encoder_config if recurrent else None,
                 decoder_config=decoder.qcx(context, include_actor_head=True),
@@ -398,13 +400,14 @@ def build_on_policy(
                 **token_options,
             ),
         )
-    if policy_variant in {"mat_ind", "mat_ind__lstm"}:
+    if policy_variant in {"mat_ind", "mat_ind__shared", "mat_ind__lstm"}:
         policy_class = RMATIndPolicy if recurrent else MATIndPolicy
         config_class = RMATIndPolicyConfig if recurrent else MATIndPolicyConfig
         return context.build(
             policy_class,
             env=env,
             config=config_class(
+                shared_encoder=policy_variant == "mat_ind__shared",
                 encoder_config=encoders.recurrent_actor if recurrent else encoders.feedforward,
                 critic_encoder_config=rmat_critic_encoder_config
                 if recurrent

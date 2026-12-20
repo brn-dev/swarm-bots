@@ -1,6 +1,6 @@
 # Policy parameter sizing
 
-The [fixed layouts and allocation rules](model_scale.md) define model sizes; the [online diagram viewer](https://brn-dev.github.io/swarm-bots/policy-diagrams/) and [diagram guide](diagrams/README.md) explain the generated architectures. The viewer requires no local installation or generated data. The commands below are [installed tools](../tools.md), with output paths relative to the repository root.
+The [fixed layouts and allocation rules](model_scale.md) define model sizes; the [online diagram viewer](https://brn-dev.github.io/swarmbots/policy-diagrams/) and [diagram guide](diagrams/README.md) explain the generated architectures. The viewer requires no local installation or generated data. The commands below are [installed tools](../tools.md), with output paths relative to the repository root.
 
 Parameter counts and layer dimensions are measured from the selected policies. Use the same task, model scale, and overrides when comparing methods: observation and action dimensions affect the counts.
 
@@ -40,6 +40,6 @@ The main-policy processing comparison excludes NOP and targets. It splits MLPs, 
 
 The **Trainable − NOP** column counts the trainable total minus trainable NOP parameters. It excludes all frozen parameters, including target networks. The **Online total** in the processing comparison excludes NOP and targets but can include other frozen main-policy parameters.
 
-Scale names describe feed-forward reference budgets. Recurrent and gated presets add capacity to matched backbones; fixed TMASAC LSTM/sLSTM layouts use different memory widths to match complete main counts. The [comparability reference](model_scale.md#comparability-limits) identifies matched components and remaining differences for each family and control.
+Scale names describe feed-forward reference budgets. In `mappo__shared`, `mat_ind__shared` and `mat_qcx__shared`, add the private actor and shared encoder counts to obtain the complete inference count. The two-block feed-forward MAT-QCX decoder uses a narrower encoder FF branch than the one-block recurrent version. Fixed TMASAC LSTM/sLSTM layouts use different memory widths to match complete main counts. The [comparability reference](model_scale.md#comparability-limits) identifies matched components and remaining differences.
 
 `--include-hidden` adds the NOP controls and gated Deep Set presets to the default core sweep. `--output-dir` saves `layer_layout.csv` with actual module dimensions and parameter counts, a Markdown report, summary and component CSVs, `processing.csv` (processing counts by role), `processing_components.csv` (classified modules), and losslessly compressed `counts.json.gz` with resolved hyperparameters and task shapes. Read the JSON using `json.load(gzip.open(path, "rt", encoding="utf-8"))`. Use `--model-scale "5M-2L NOP1M"` to select the fixed layout, `--model-scale custom` for explicit widths, `--no-nop`, or JSON `--policy-kwargs`, `--scenario-kwargs`, and `--env-kwargs` to match custom settings. Parameter counts depend on the task's observation/action shapes; use the same task and overrides when comparing model scales.

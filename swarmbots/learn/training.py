@@ -57,7 +57,7 @@ from swarmbots.utils.torch_utils import seed_torch_rng
 
 
 TrainingAlgorithm = TypeVar("TrainingAlgorithm", bound=BaseAlgorithm)
-DEFAULT_GAMMA = 0.995
+DEFAULT_GAMMA = 0.99
 
 
 def _staggered_first_episode_lengths(*, num_envs: int, episode_length: int) -> list[int]:
@@ -284,7 +284,8 @@ def make_training(
     an explicit ``batch_size`` counts sequences for recurrent learners and
     transitions for feed-forward learners. ``algorithm_kwargs["replay_exposure"]``
     sets scored replay uses per new transition (default 8). The resulting updates
-    per collection cycle must be a positive integer. Registered presets use gamma=0.995.
+    per collection cycle must be a positive integer. Registered presets default
+    to ``gamma=0.99`` for the learner and for reward normalization when enabled.
     """
     policy_options, algorithm_options = _variant_options(
         variant, model_scale=model_scale, policy_kwargs=policy_kwargs, continuous_action_dist=continuous_action_dist,

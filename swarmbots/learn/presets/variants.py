@@ -26,10 +26,13 @@ VARIANT_CONFIGS: dict[str, LearningVariantConfig] = {
     for name in (
         "ppo",
         "mappo__deepset_critic",
+        "mappo__shared",
         "mat_orig",
         "mat_ind",
+        "mat_ind__shared",
         "mat_dec",
         "mat_qcx",
+        "mat_qcx__shared",
         "mat_ind__lstm",
         "mat_qcx__lstm",
     )

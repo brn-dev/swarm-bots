@@ -23,6 +23,8 @@ class PredictedStdGaussianConfig:
 class PredictedStdGaussianActionDist(ContinuousActionDist):
     """Diagonal Gaussian with a latent-conditioned mean and standard deviation."""
 
+    _mask_std_by_agent = True
+
     def __init__(
             self,
             latent_dim: int,
@@ -68,10 +70,6 @@ class PredictedStdGaussianActionDist(ContinuousActionDist):
 
     def set_std(self, std: float) -> None:
         self.set_base_std(std)
-
-    def _std_values_for_metrics(self, agent_mask: torch.Tensor | None) -> torch.Tensor:
-        std_values = super()._std_values_for_metrics(agent_mask)
-        return std_values if agent_mask is None else std_values[agent_mask]
 
     def set_base_std(self, std: float) -> None:
         if std <= 0:

@@ -94,4 +94,4 @@ Without `--compiled`, the smoke command exercises simulation and settled resets 
 | A run exceeds GPU memory | Use a smaller model such as `--model-scale 2.5M` or a compatible parallel workload such as `--num-envs 512` with the default replay settings. `--eval-envs` controls evaluation memory. |
 | Simulation succeeds but headless recording fails | Check the [EGL/OpenGL prerequisites](#headless-video-recording) and driver rendering backend. The smoke test does not render video. |
 
-For a small CPU installation check, run `swarmbots smoke SwarmBots-WallEasy-v0 --device cpu --num-envs 2`. This checks simulation; it does not verify CUDA or compilation. If setup still fails, include the full command, error, Python/PyTorch versions, and GPU/driver information in a [bug report](https://github.com/brn-dev/swarm-bots/issues).
+For a small CPU installation check, run `swarmbots smoke SwarmBots-WallEasy-v0 --device cpu --num-envs 2`. This checks simulation; it does not verify CUDA or compilation. If setup still fails, include the full command, error, Python/PyTorch versions, and GPU/driver information in a [bug report](https://github.com/brn-dev/swarmbots/issues).

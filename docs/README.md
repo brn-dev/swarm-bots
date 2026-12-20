@@ -2,7 +2,7 @@
 
 SwarmBots is a multi-agent reinforcement learning benchmark for self-assembling modular robots. Its tasks study cooperative locomotion, exploration with partial observations, and payload transport while policies control both movement and physical connections.
 
-The [versioned release guides](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a4/docs) cover the APIs, presets, and tools in the published package.
+The [versioned release guides](https://github.com/brn-dev/swarmbots/tree/v0.1.0a5/docs) cover the APIs, presets, and tools in the published package.
 
 ## Using the benchmark
 
@@ -34,10 +34,10 @@ The environment and evaluator work independently of `swarmbots.learn`. The [stan
 
 The baseline suite includes PPO, MAPPO, MAT, SAC, DDPG, and TD3-based methods, with communication, recurrence, and auxiliary-prediction controls. The [learning guide](learning.md) explains their use and adaptations. The [experimental comparison reference](policy_parameters/model_scale.md#experimental-comparisons) identifies controlled pairs and differences that affect interpretation.
 
-The [online diagram viewer](https://brn-dev.github.io/swarm-bots/policy-diagrams/), [parameter inspection guide](policy_parameters/README.md), [fixed model layouts](policy_parameters/model_scale.md), and [diagram reading guide](policy_parameters/diagrams/README.md) explain the dimensions and parameter counts behind the training presets. The online viewer requires no installation or local diagram data.
+The [online diagram viewer](https://brn-dev.github.io/swarmbots/policy-diagrams/), [parameter inspection guide](policy_parameters/README.md), [fixed model layouts](policy_parameters/model_scale.md), and [diagram reading guide](policy_parameters/diagrams/README.md) explain the dimensions and parameter counts behind the training presets. The online viewer requires no installation or local diagram data.
 
 ## Version status and help
 
 **SwarmBots is alpha.** Wall, PO-wall, and FindOpening tasks are beta after extensive internal testing; other tasks are alpha. [Scenario maturity and versioning](scenarios.md#scenario-maturity-and-versioning) explains task readiness and comparisons across revisions.
 
-[GitHub issues](https://github.com/brn-dev/swarm-bots/issues) and email to [Dominik Baron](mailto:dominik.b4ron@gmail.com) are the channels for bugs and feedback. A useful report includes the task ID, version or commit, configuration, seed, and observed behavior.
+[GitHub issues](https://github.com/brn-dev/swarmbots/issues) and email to [Dominik Baron](mailto:dominik.b4ron@gmail.com) are the channels for bugs and feedback. A useful report includes the task ID, version or commit, configuration, seed, and observed behavior.

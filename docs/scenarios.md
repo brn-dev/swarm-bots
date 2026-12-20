@@ -20,13 +20,13 @@ SwarmBots as a whole is an **alpha benchmark**. Each registered scenario also ha
 | **Beta** | Extensive internal testing, but no feedback from other researchers yet. Task design may still have gaps and is not considered final. |
 | **Stable** | Reserved for a future stage after broader validation and independent research feedback. No scenario currently has this status. |
 
-These labels assess testing confidence, not difficulty, policy performance, or core-suite membership. They apply to the registered defaults; custom variants need their own validation. The overall benchmark remains alpha even when individual scenarios are beta. Feedback channels are [GitHub issues](https://github.com/brn-dev/swarm-bots/issues) and email to Dominik Baron at [dominik.b4ron@gmail.com](mailto:dominik.b4ron@gmail.com); useful reports include the task ID, package version or Git commit, configuration, seed, and observed behavior.
+These labels assess testing confidence, not difficulty, policy performance, or core-suite membership. They apply to the registered defaults; custom variants need their own validation. The overall benchmark remains alpha even when individual scenarios are beta. Feedback channels are [GitHub issues](https://github.com/brn-dev/swarmbots/issues) and email to Dominik Baron at [dominik.b4ron@gmail.com](mailto:dominik.b4ron@gmail.com); useful reports include the task ID, package version or Git commit, configuration, seed, and observed behavior.
 
 Maturity and version identifiers serve different purposes:
 
 - **Scenario maturity** (`alpha`, `beta`, or eventually `stable`) records the current testing assessment. It is available as `BenchmarkSpec.maturity`, in `swarmbots list` / `describe`, and as `metadata.benchmark_maturity` in evaluation reports.
 - **Task version** (the `-v0` suffix in a benchmark ID) identifies the registered task definition. A maturity promotion alone does not change the ID. Changes to rewards, observations, success or termination conditions, morphology distributions, or physics that make scores incomparable should use a new task version.
-- **Package version** (such as `0.1.0a4`) identifies the implementation release. Record it with the Git commit to identify the implementation used in a development checkout.
+- **Package version** (such as `0.1.0a5`) identifies the implementation release. Record it with the Git commit to identify the implementation used in a development checkout.
 - **Protocol version** (currently `0.1`) identifies the evaluation and reporting procedure, independently of task maturity.
 
 ## Registered tasks
@@ -83,6 +83,8 @@ Scenario constructors accept keyword overrides through `make_scenario(..., **sce
 `hidden_local_vars` and `hidden_global_vars` are explicitly privileged. They support centralized critics, auxiliary losses, and diagnostics, but using them as actor inputs invalidates a benchmark result. The official evaluator removes both keys before invoking a policy.
 
 `hidden_global_vars[..., 0]` is the unnormalized active-agent count, equal to the sum of `agent_mask`. Scenario-specific privileged global fields follow from index 1.
+
+Wall tasks store one binary flag per pass threshold in `hidden_local_vars`, in the order specified by `wall_pass_thresholds`. With climb rewards enabled, the last field records whether that unit has crossed the wall centre (`y > wall_y`) and can no longer earn climb rewards. This includes units that start beyond the wall. The flag stays set if the unit falls back and resets with the next episode. For example, PO Wall Medium has two pass flags followed by the climb flag.
 
 For the default four-limb, eight-hinge robot, each agent's `local_obs` has 71 float32 features, concatenated in this order (Python slice notation):
 

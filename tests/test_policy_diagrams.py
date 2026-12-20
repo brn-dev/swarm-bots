@@ -33,6 +33,8 @@ from swarmbots.tools.inspect_policy_parameters import inspect_variants
 
 PolicyRow = Callable[[str, str], dict[str, Any]]
 SCALES = (DEFAULT_MODEL_SCALE, *(scale for scale in SCALE_LAYOUTS if scale != DEFAULT_MODEL_SCALE))
+SHARED_ON_POLICY = ("mappo__shared", "mat_ind__shared", "mat_qcx__shared")
+QCX_VARIANTS = ("mat_qcx", "mat_qcx__no_nop", "mat_qcx__shared", "mat_qcx__lstm")
 
 
 def policy_cases(*variants: str) -> list[Any]:
@@ -74,7 +76,7 @@ def row(request: pytest.FixtureRequest, policy_row: PolicyRow) -> dict[str, Any]
 def test_gallery_resolves_local_or_published_reading_guide(tmp_path: Path, policy_row: PolicyRow) -> None:
     diagram = build_diagram(policy_row("tmasac", DEFAULT_MODEL_SCALE))
     write_gallery([diagram], tmp_path)
-    assert 'href="https://github.com/brn-dev/swarm-bots/blob/main/docs/policy_parameters/diagrams/README.md"' in (
+    assert 'href="https://github.com/brn-dev/swarmbots/blob/main/docs/policy_parameters/diagrams/README.md"' in (
         tmp_path / "index.html"
     ).read_text(encoding="utf-8")
     (tmp_path / "README.md").write_text("Local guide", encoding="utf-8")
@@ -138,9 +140,12 @@ def test_fixed_presets_meet_main_budget_and_match_across_depths(
 ) -> None:
     scales = [scale for scale in SCALES if scale.startswith(budget + "-")]
     rows = [policy_row(variant, scale) for scale in scales]
-    counts = [
-        row["trainable_minus_nop"] - row["processing"]["actor_decoder_attention_parameters"] for row in rows
-    ]
+    counts = []
+    for row in rows:
+        attention = row["processing"]["actor_decoder_attention_parameters"]
+        if variant in QCX_VARIANTS:
+            attention //= configuration(row)["decoder_config"]["num_layers"]
+        counts.append(row["trainable_minus_nop"] - attention)
     reference_counts = [
         count + row["module_parameter_counts"]["critic.0.network"] if variant.startswith("maddpg__")
         else count + row["module_parameter_counts"]["critic"] if variant.startswith(("mat_", "mappo__"))
@@ -176,9 +181,11 @@ def test_all_core_diagrams_render_with_valid_dimensions_and_privilege_boundary(r
     assert (("future_actions", "transition") in edges) is row["use_nop"]
     assert ("actions", "transition") not in edges
     if row["use_nop"] and ("actor_config" in configuration(row) or "encoder_config" in configuration(row)):
-        source = "representation" if row["variant"] == "ppo" else "critic_encoder"
-        assert (source, "nop_bridge") in edges
-        assert ("actor_encoder", "nop_bridge") not in edges
+        source = (
+            "representation" if row["variant"] == "ppo"
+            else "actor_encoder" if row["variant"] in SHARED_ON_POLICY else "critic_encoder"
+        )
+        assert {start for start, end in edges if end == "nop_bridge"} == {source}
     if row["variant"] == "mappo__deepset_critic":
         assert row["roles"]["shared_encoder"]["total"] == 0
         assert {"actor_encoder", "critic_encoder"} <= {node.id for node in d.nodes}
@@ -249,20 +256,24 @@ def test_all_core_diagrams_render_with_valid_dimensions_and_privilege_boundary(r
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("row", policy_cases("mat_qcx", "mat_qcx__lstm"), indirect=True)
+@pytest.mark.parametrize("row", policy_cases(*QCX_VARIANTS), indirect=True)
 def test_qcx_diagram_includes_final_actor_projection_and_output_width(row: dict[str, Any]) -> None:
     diagram = build_diagram(row)
     actor = next(node for node in diagram.nodes if node.id == "actor")
     config = configuration(row)["decoder_config"]
     assert any(line.startswith("actor head (once):") for line in actor.lines)
     assert actor.lines[-1] == f"output: N × {config['actor_head_hidden_dims'][-1]}"
-    assert "Decoder block × 1" in actor.lines
+    expected_depth = 1 if row["variant"] == "mat_qcx__lstm" else 2
+    assert f"Decoder block × {expected_depth}" in actor.lines
+    assert diagram.layout_version.endswith("-v1" if row["variant"] == "mat_qcx__lstm" else "-v2")
+    assert diagram.layout_version in diagram.parameter_summary
     assert_line_order(actor, "final decoder LayerNorm", "actor head (once):", "output:")
     encoder_width = configuration(row)["encoder_config"]["d_model"]
     decoder_width = config["d_model"]
     assert f"memory Q: {decoder_width} → {decoder_width}; K/V: {encoder_width} → {decoder_width}" in actor.lines
-    extra = row["processing"]["actor_decoder_attention_parameters"]
-    assert any(f"Decoder attention: {extra:,} additional parameters" in note for note in diagram.notes)
+    attention = row["processing"]["actor_decoder_attention_parameters"]
+    extra = attention // expected_depth
+    assert any(f"Decoder attention: {attention:,}" in note and f"{extra:,} fall outside" in note for note in diagram.notes)
 
 
 @pytest.mark.integration
@@ -297,7 +308,7 @@ def test_deepset_twin_critics_share_encoder_and_pool_inside_private_heads(row: d
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("row", policy_cases("mat_orig", "mat_qcx", "mat_qcx__lstm"), indirect=True)
+@pytest.mark.parametrize("row", policy_cases("mat_orig", *QCX_VARIANTS), indirect=True)
 def test_autoregressive_decoders_only_feedback_previous_agent_actions(row: dict[str, Any]) -> None:
     d = build_diagram(row)
     feedback = next(edge for edge in d.edges if edge.source == "actions" and edge.target == "actor")
@@ -393,7 +404,7 @@ def test_connections_and_labels_leave_components_unobstructed(row: dict[str, Any
 @pytest.mark.integration
 @pytest.mark.parametrize("row", policy_cases(
     "ppo", "mappo__deepset_critic", "mat_ind", "mat_dec", "mat_orig", "mat_qcx",
-    "mat_ind__lstm", "mat_qcx__lstm", "mat_qcx__no_nop",
+    "mat_ind__lstm", "mat_qcx__lstm", "mat_qcx__no_nop", *SHARED_ON_POLICY,
 ), indirect=True)
 def test_on_policy_public_inputs_separate_actor_and_critic_branches(row: dict[str, Any]) -> None:
     diagram = build_diagram(row)
@@ -409,6 +420,42 @@ def test_on_policy_public_inputs_separate_actor_and_critic_branches(row: dict[st
             start, following = critic_points[:2]
             assert start[0] == following[0] and start[1] < following[1]
             assert min(y for _, y in critic_points) > max(actor_ys)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("row", policy_cases(*SHARED_ON_POLICY), indirect=True)
+def test_shared_public_features_feed_actor_critic_and_prediction(row: dict[str, Any]) -> None:
+    diagram = build_diagram(row)
+    nodes = {node.id: node for node in diagram.nodes}
+    encoder = nodes["actor_encoder"]
+    assert encoder.role == "shared"
+    assert encoder.parameter_role == "shared_encoder"
+    assert encoder.parameters == row["module_parameter_counts"]["actor_encoder"]
+    assert {edge.source for edge in diagram.edges if edge.target == encoder.id} == {"public"}
+    assert {edge.target for edge in diagram.edges if edge.source == encoder.id} == {
+        "actor", "critic_encoder", "nop_bridge",
+    }
+    assert {edge.source for edge in diagram.edges if edge.target == "critic_encoder"} == {
+        "actor_encoder", "privileged",
+    }
+    assert {edge.source for edge in diagram.edges if edge.target == "value"} == {"critic_encoder"}
+    if row["variant"] == "mappo__shared":
+        assert any(line.startswith("local attention replacement") for line in encoder.lines)
+        assert "Global interaction · across agents" in nodes["critic_encoder"].lines
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("single_thread")
+def test_shared_critic_receives_only_global_observations_directly_from_public_inputs() -> None:
+    report = inspect_variants("SwarmBots-PayloadGoalSequence-v0", SHARED_ON_POLICY, model_scale="2.5M")
+    assert not report["errors"]
+    for row in report["policies"]:
+        assert row["shape"]["global_obs_dim"] > 0
+        diagram = build_diagram(row)
+        public = {edge.target: edge.label for edge in diagram.edges if edge.source == "public"}
+        assert public == {"actor_encoder": "", "critic_encoder": "global only"}
+        assert_connections_and_labels_leave_components_unobstructed(diagram)
+        assert_connection_pairs_do_not_intersect(diagram, combinations(diagram.edges, 2))
 
 
 def assert_connections_and_labels_leave_components_unobstructed(diagram: Diagram) -> None:

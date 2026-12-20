@@ -9,6 +9,7 @@ from swarmbots.learn.action_dists.sign_magnitude_beta_action_dist import SignMag
 from swarmbots.learn.algos.mappo.mappo_actor import MAPPOActorConfig
 from swarmbots.learn.algos.mappo.mappo_policy import MAPPOPolicy, MAPPOPolicyConfig
 from swarmbots.learn.algos.mat.mat_encoder import MATEncoderConfig
+from swarmbots.learn.algos.mat.mat_ind_policy import MATIndPolicy, MATIndPolicyConfig
 from swarmbots.learn.algos.mat_orig.mat_orig_decoder import MATOrigDecoderConfig
 from swarmbots.learn.algos.mat_orig.mat_orig_policy import MATOrigPolicy, MATOrigPolicyConfig
 from swarmbots.learn.algos.mat_qcx.mat_qcx_decoder import MATQCXDecoderConfig
@@ -33,14 +34,19 @@ def _make_policy(variant: str, env: SimpleNamespace) -> BasePPOPolicy:
                 latent_dim=8, latent_pi_dim=8,
                 residual_mlp_config=ResidualMLPConfig(hidden_dim=16, num_blocks=1),
             ),
-            actor_encoder_config=replace(encoder, use_agent_attention=False) if variant == "mappo_mat" else None,
+            actor_encoder_config=replace(encoder, use_agent_attention=False) if variant != "mappo" else None,
+            shared_encoder=variant == "mappo__shared",
             critic_encoder_config=encoder, continuous_config=distribution,
         ))
-    if variant == "mat_qcx":
+    if variant == "mat_ind__shared":
+        return MATIndPolicy(env, MATIndPolicyConfig(
+            encoder_config=encoder, shared_encoder=True, continuous_config=distribution,
+        ))
+    if variant in {"mat_qcx", "mat_qcx__shared"}:
         return MATQCXPolicy(env, MATQCXPolicyConfig(
-            encoder_config=encoder,
+            encoder_config=encoder, shared_encoder=variant == "mat_qcx__shared",
             decoder_config=MATQCXDecoderConfig(
-                d_model=8, nhead=2, num_layers=1, dim_feedforward=16,
+                d_model=8, nhead=2, num_layers=2, dim_feedforward=16,
                 context_encoder_hidden_dims=[8], action_encoder_dims=[8, 8],
                 assume_agent_mask_is_active_prefix=True,
             ),
@@ -55,7 +61,9 @@ def _make_policy(variant: str, env: SimpleNamespace) -> BasePPOPolicy:
 
 @pytest.mark.cuda
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
-@pytest.mark.parametrize("variant", ["ppo", "mappo", "mappo_mat", "mat_orig", "mat_qcx"])
+@pytest.mark.parametrize("variant", [
+    "ppo", "mappo", "mappo_mat", "mat_orig", "mat_qcx", "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
+])
 def test_cuda_graph_inference_preserves_outputs_across_policy_calls(variant: str) -> None:
     env = SimpleNamespace(
         n_agents=2, local_obs_dim=3, global_obs_dim=1, hidden_local_vars_dim=1, hidden_global_vars_dim=1,

@@ -87,6 +87,13 @@ def test_conditional_std_diagnostics_exclude_inactive_agents_and_padding(
         assert summary.max_value == pytest.approx(.5)
 
 
+@pytest.mark.parametrize("shape", [(), (4,), (4, 1)])
+def test_single_action_std_split_is_independent_of_sample_shape(shape: tuple[int, ...]) -> None:
+    dist = DiagGaussianActionDist(latent_dim=2, action_dim=1, std=.5, std_learnable=True)
+    metrics = dist.get_metrics(torch.zeros(shape), action_splitter=lambda values: {"motor": values})
+    assert metrics["std_motor"].mean == pytest.approx(.5)
+
+
 @pytest.mark.parametrize("gsde", [False, True])
 def test_global_std_parameter_diagnostics_do_not_use_agent_masks(gsde: bool) -> None:
     action_dist = (

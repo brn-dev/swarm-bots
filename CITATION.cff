@@ -5,9 +5,11 @@ type: software
 authors:
   - family-names: Baron
     given-names: Dominik
-repository-code: "https://github.com/brn-dev/swarm-bots"
+url: "https://brn-dev.github.io/swarmbots/"
+repository-code: "https://github.com/brn-dev/swarmbots"
 license: Apache-2.0
-version: 0.1.0a4
+version: 0.1.0a5
+date-released: 2026-12-20
 references:
   - type: thesis
     thesis-type: "Master's thesis"

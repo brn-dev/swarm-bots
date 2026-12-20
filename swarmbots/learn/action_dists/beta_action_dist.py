@@ -8,15 +8,11 @@ from torch.nn import functional as F
 
 from swarmbots.learn.action_dists.action_dist import (
     AGENT_ACTIONS_DIM,
-    BOUNDED_ACTION_HISTOGRAM,
     ActionDist,
-    ActionMetricsSplitterInput,
+    ActionMetricInputs,
     ActionNetInitialization,
-    compute_action_metrics,
-    resolve_action_metrics_splitter,
     validate_probability_clamp_epsilon,
 )
-from swarmbots.learn.action_dists.entropy_utils import compute_entropy_metrics
 
 
 def promote_cpu_beta_parameters(parameters: torch.Tensor) -> torch.Tensor:
@@ -114,21 +110,10 @@ class BetaActionDist(ActionDist):
         return (log_prob_01 + math.log(0.5)).sum(dim=AGENT_ACTIONS_DIM)
 
     @torch.no_grad()
-    def get_metrics(
-            self,
-            actions: torch.Tensor,
-            action_splitter: ActionMetricsSplitterInput = None,
-            *,
-            agent_mask: torch.Tensor | None = None,
-    ) -> dict[str, Any]:
-        metrics = compute_action_metrics(actions, action_splitter, histogram=BOUNDED_ACTION_HISTOGRAM)
-        if self.distribution is not None:
-            metrics.update(compute_entropy_metrics(
-                self.distribution.entropy() + math.log(2.0),
-                agent_mask=agent_mask,
-                action_splitter=resolve_action_metrics_splitter(action_splitter),
-            ))
-        return metrics
+    def metric_inputs(self) -> ActionMetricInputs:
+        if self.distribution is None:
+            return ActionMetricInputs()
+        return ActionMetricInputs(entropies={"ent": self.distribution.entropy() + math.log(2.0)})
 
     @property
     def compile_friendly(self) -> bool:

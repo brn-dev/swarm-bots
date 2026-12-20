@@ -8,15 +8,11 @@ from torch import nn
 from torch.nn import functional as F
 
 from swarmbots.learn.action_dists.action_dist import (
-    BOUNDED_ACTION_HISTOGRAM,
     ActionDist,
-    ActionMetricsSplitterInput,
+    ActionMetricInputs,
     ActionNetInitialization,
-    compute_action_metrics,
-    resolve_action_metrics_splitter,
     validate_probability_clamp_epsilon,
 )
-from swarmbots.learn.action_dists.entropy_utils import compute_entropy_metrics
 
 
 def shape_parameter_greater_than_one(raw_parameter: torch.Tensor) -> torch.Tensor:
@@ -130,38 +126,22 @@ class SignMagnitudeActionDist(ActionDist):
         return True
 
     @torch.no_grad()
-    def get_metrics(
-            self,
-            actions: torch.Tensor,
-            action_splitter: ActionMetricsSplitterInput = None,
-            *,
-            agent_mask: torch.Tensor | None = None,
-    ) -> dict[str, Any]:
-        metrics = compute_action_metrics(actions, action_splitter, histogram=BOUNDED_ACTION_HISTOGRAM)
+    def metric_inputs(self) -> ActionMetricInputs:
         if self.weight_logits is None:
-            return metrics
+            return ActionMetricInputs()
         assert self.negative_magnitude_dist is not None
         assert self.positive_magnitude_dist is not None
-        with torch.no_grad():
-            weights = F.softmax(self.weight_logits, dim=-1)
-            categorical_entropy = -(weights * F.log_softmax(self.weight_logits, dim=-1)).sum(dim=-1)
-            magnitude_entropy = (
-                weights[..., self._NEGATIVE_INDEX] * self.negative_magnitude_dist.entropy()
-                + weights[..., self._POSITIVE_INDEX] * self.positive_magnitude_dist.entropy()
-            )
-        splitter = resolve_action_metrics_splitter(action_splitter)
-        for name, entropy in (
-            ("ent", categorical_entropy + magnitude_entropy),
-            ("ent_categorical", categorical_entropy),
-            (self.magnitude_entropy_metric_name, magnitude_entropy),
-        ):
-            metrics.update(compute_entropy_metrics(
-                entropy,
-                agent_mask=agent_mask,
-                action_splitter=splitter,
-                name=name,
-            ))
-        return metrics
+        weights = F.softmax(self.weight_logits, dim=-1)
+        categorical_entropy = -(weights * F.log_softmax(self.weight_logits, dim=-1)).sum(dim=-1)
+        magnitude_entropy = (
+            weights[..., self._NEGATIVE_INDEX] * self.negative_magnitude_dist.entropy()
+            + weights[..., self._POSITIVE_INDEX] * self.positive_magnitude_dist.entropy()
+        )
+        return ActionMetricInputs(entropies={
+            "ent": categorical_entropy + magnitude_entropy,
+            "ent_categorical": categorical_entropy,
+            self.magnitude_entropy_metric_name: magnitude_entropy,
+        })
 
     def get_hyper_parameters(self) -> dict[str, Any]:
         hyper_parameters = {

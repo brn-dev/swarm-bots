@@ -24,6 +24,8 @@ class MATQCXPolicy(MATQCBasePolicy):
     ) -> None:
         super().__init__(env=env, config=config)
 
+    def _initialize_action_encoder(self) -> None:
+        config = self.config
         self.action_input_norm = (
             nn.LayerNorm(self.agent_action_dim)
             if config.decoder_config.normalize_action_input
@@ -57,6 +59,8 @@ class MATQCXPolicy(MATQCBasePolicy):
             else nn.Identity()
         )
 
+    def _apply_optional_compile(self) -> None:
+        super()._apply_optional_compile()
         if self.config.compile_modules:
             self.action_input_norm = self._compile_module(self.action_input_norm)
             self.action_encoder = self._compile_module(self.action_encoder)

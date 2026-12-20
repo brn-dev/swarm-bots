@@ -1,7 +1,13 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import torch
 
-from swarmbots.learn.action_dists.action_dist import ActionMetricsSplitter
 from swarmbots.learn.masking import masked_mean
+
+if TYPE_CHECKING:
+    from swarmbots.learn.action_dists.action_dist import ActionMetricsSplitter
 
 
 def compute_entropy_metrics(

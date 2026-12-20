@@ -19,21 +19,42 @@ def _parameters(module: nn.Module) -> int:
 def test_actor_encoders_match_processing_depth_width_and_allocation(scale: str) -> None:
     variants = (
         "mat_ind", "mat_dec", "mat_qcx", "mat_orig", "mappo__deepset_critic", "tmasac", "tmasac_dec",
+        "mat_ind__shared", "mat_qcx__shared", "mappo__shared",
         "tmatd3", "tmatd3_dec", "masac__deepset_critic", "matd3__deepset_critic", "maddpg__deepset_critic",
     )
     with torch.device("meta"):
         policies = [make_policy(variant, scale, n_agents=5, use_nop=False) for variant in variants]
     reference = policies[0].actor_encoder
-    for policy in policies:
+    for variant, policy in zip(variants, policies, strict=True):
         encoder = policy.actor_encoder if hasattr(policy, "actor_encoder") else policy.actor.encoder
         assert len(encoder.layers) == len(reference.layers)
-        assert _parameters(encoder) == pytest.approx(_parameters(reference), rel=0.001)
+        qcx = variant.startswith("mat_qcx")
+        if qcx:
+            assert _parameters(encoder) < _parameters(reference)
+        else:
+            assert _parameters(encoder) == pytest.approx(_parameters(reference), rel=0.001)
         for layer, reference_layer in zip(encoder.layers, reference.layers, strict=True):
-            assert {
-                name: parameter.shape for name, parameter in layer.feedforward.named_parameters()
-            } == {name: parameter.shape for name, parameter in reference_layer.feedforward.named_parameters()}
+            if qcx:
+                assert _parameters(layer.feedforward) < _parameters(reference_layer.feedforward)
+            else:
+                assert {
+                    name: parameter.shape for name, parameter in layer.feedforward.named_parameters()
+                } == {name: parameter.shape for name, parameter in reference_layer.feedforward.named_parameters()}
             communication = layer.self_attn if layer.self_attn is not None else layer.attention_replacement
             assert _parameters(communication) == pytest.approx(_parameters(reference_layer.self_attn), rel=0.002)
+
+
+@pytest.mark.parametrize("scale", list_model_scales())
+@pytest.mark.parametrize(("independent", "shared"), [
+    ("mappo__deepset_critic", "mappo__shared"), ("mat_ind", "mat_ind__shared"), ("mat_qcx", "mat_qcx__shared"),
+])
+def test_encoder_sharing_preserves_seeded_actor(scale: str, independent: str, shared: str) -> None:
+    def actor_state(variant: str) -> dict[str, torch.Tensor]:
+        torch.manual_seed(123)
+        policy = make_policy(variant, scale, use_nop=False)
+        return {key: value for key, value in policy.state_dict().items() if not key.startswith("critic")}
+
+    torch.testing.assert_close(actor_state(shared), actor_state(independent), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("scale", list_model_scales())
@@ -70,7 +91,7 @@ def test_off_policy_critic_communication_controls_preserve_seeded_actors(
         )
 
 
-@pytest.mark.parametrize("variant", ["mat_qcx", "mat_qcx__lstm", "tmasac"])
+@pytest.mark.parametrize("variant", ["mat_qcx", "mat_qcx__shared", "mat_qcx__lstm", "tmasac"])
 @pytest.mark.parametrize("normalize", [False, True])
 def test_qcx_context_normalization_override_reaches_actual_layers(variant: str, normalize: bool) -> None:
     options = {"tmasac_actor_head_kind": "qcx"} if variant == "tmasac" else {}
@@ -109,10 +130,11 @@ def test_independent_actor_heads_share_a_local_residual_mlp(scale: str) -> None:
         assert {name: parameter.shape for name, parameter in head.named_parameters()} == reference
 
 
-def test_five_million_two_layer_heads_use_the_approved_dimensions() -> None:
+@pytest.mark.parametrize("variant", ["mat_qcx", "mat_qcx__shared", "mat_qcx__no_nop"])
+def test_five_million_two_layer_heads_use_the_approved_dimensions(variant: str) -> None:
     with torch.device("meta"):
         independent = make_policy("mat_ind", "5M-2L", use_nop=False)
-        qcx = make_policy("mat_qcx", "5M-2L", use_nop=False)
+        qcx = make_policy(variant, "5M-2L", use_nop=False)
     for policy in (independent, qcx):
         assert len(policy.actor_encoder.layers) == len(policy.critic_encoder.layers) == 2
         assert policy.actor_encoder.norm.normalized_shape == (256,)
@@ -120,21 +142,26 @@ def test_five_million_two_layer_heads_use_the_approved_dimensions() -> None:
     assert len(head.layers) == 1
     assert [(layer.in_features, layer.out_features) for layer in head.layers[0].feedforward.modules()
             if isinstance(layer, nn.Linear)] == [(256, 512), (512, 256)]
-    assert len(qcx.decoder.layers) == 1
-    decoder = qcx.decoder.layers[0]
+    for block in qcx.actor_encoder.layers:
+        assert [(layer.in_features, layer.out_features) for layer in block.feedforward.modules()
+                if isinstance(layer, nn.Linear)] == [(256, 360), (360, 360), (360, 256)]
+    assert len(qcx.decoder.layers) == 2
     assert [(layer.in_features, layer.out_features) for layer in qcx.decoder.input_projection.modules()
             if isinstance(layer, nn.Linear)] == [(256, 160)]
-    assert [(layer.in_features, layer.out_features) for layer in decoder.context_encoder.modules()
-            if isinstance(layer, nn.Linear)] == [(320, 160)]
-    assert decoder.query_context_attn.embed_dim == decoder.memory_attn.embed_dim == 160
-    assert decoder.query_context_attn.num_heads == decoder.memory_attn.num_heads == 4
-    assert decoder.memory_attn.kdim == decoder.memory_attn.vdim == 256
-    assert (decoder.linear1.in_features, decoder.linear1.out_features, decoder.linear2.out_features) == (160, 392, 160)
+    for decoder in qcx.decoder.layers:
+        assert [(layer.in_features, layer.out_features) for layer in decoder.context_encoder.modules()
+                if isinstance(layer, nn.Linear)] == [(320, 160)]
+        assert decoder.query_context_attn.embed_dim == decoder.memory_attn.embed_dim == 160
+        assert decoder.query_context_attn.num_heads == decoder.memory_attn.num_heads == 4
+        assert decoder.memory_attn.kdim == decoder.memory_attn.vdim == 256
+        assert (decoder.linear1.in_features, decoder.linear1.out_features, decoder.linear2.out_features) == (160, 400, 160)
     assert [(layer.in_features, layer.out_features) for layer in qcx.actor_head.modules()
             if isinstance(layer, nn.Linear)] == [(160, 256)]
 
 
-@pytest.mark.parametrize("variant", ["mat_ind", "mappo__deepset_critic", "tmasac", "tmatd3"])
+@pytest.mark.parametrize("variant", [
+    "mat_ind", "mappo__deepset_critic", "mat_ind__shared", "mappo__shared", "tmasac", "tmatd3",
+])
 def test_local_actor_heads_keep_agents_independent_and_all_layers_trainable(variant: str) -> None:
     policy = make_policy(variant, "2.5M", use_nop=False)
     head = _local_head(policy)

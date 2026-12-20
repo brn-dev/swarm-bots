@@ -33,6 +33,13 @@ class RMATQCXPolicy(RMATPolicyMixin, MATQCXPolicy):
     ) -> None:
         super().__init__(env=env, config=config)
 
+    def _initialize_branches(self, env: BaseLearnEnvWrapper) -> None:
+        # Recurrent checkpoints depend on this parameter registration order.
+        self._initialize_critic_encoder(env)
+        self._initialize_decoder(env)
+        self._initialize_value_head()
+        self._initialize_action_encoder()
+
     def _build_encoder_config(self) -> RMATEncoderConfig:
         return replace(
             self.config.encoder_config,

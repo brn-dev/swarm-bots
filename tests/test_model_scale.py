@@ -250,6 +250,7 @@ def test_depth_choices_preserve_action_head_budget(variant: str, scales: tuple[s
         counts = count_policy_parameters(policy)
         head_counts.append(
             counts["roles"]["actor"]["trainable"]
+            + counts["roles"]["shared_encoder"]["trainable"]
             - sum(parameter.numel() for parameter in encoder.parameters())
             - counts["processing"]["actor_decoder_attention_parameters"]
         )
@@ -310,8 +311,12 @@ def test_two_layer_actors_have_two_attention_blocks_and_encoder_dominated_capaci
     assert all(isinstance(layer.self_attn, nn.MultiheadAttention) for layer in encoder.layers)
     encoder_count = sum(parameter.numel() for parameter in encoder.parameters())
     counts = count_policy_parameters(policy)
-    base_actor_count = counts["roles"]["actor"]["total"] - counts["processing"]["actor_decoder_attention_parameters"]
-    assert encoder_count > 0.8 * base_actor_count
+    actor_count = counts["roles"]["actor"]["total"]
+    if variant == "mat_qcx":
+        assert 0.55 < encoder_count / actor_count < 0.60
+    else:
+        base_actor_count = actor_count - counts["processing"]["actor_decoder_attention_parameters"]
+        assert encoder_count > 0.8 * base_actor_count
 
 
 @pytest.mark.parametrize("scale", [None, *list_model_scales()])
@@ -466,13 +471,22 @@ def test_core_presets_have_explicit_conventional_layouts(variant, scale):
         assert counts["trainable_minus_nop"] > reference_counts["trainable_minus_nop"]
     assert 0.7 * layout.main_parameters < reference_counts["trainable_minus_nop"] < 1.3 * layout.main_parameters
     assert policy.model_scale["name"] == scale
-    assert policy.model_scale["layout_version"] == layout.version
+    two_block_qcx = variant in ("mat_qcx", "mat_qcx__shared")
+    expected_version = f"{layout.version_prefix}-v2" if two_block_qcx else layout.version
+    assert policy.model_scale["layout_version"] == expected_version
     shared = counts["roles"]["shared_encoder"]["trainable"] > 0
-    assert policy.model_scale["role_targets"] == {
-        "shared_encoder": layout.main_parameters * 2 // 5 if shared else 0,
-        "actor": layout.main_parameters // 5 if shared else layout.main_parameters * 2 // 5,
-        "critic": layout.main_parameters * 2 // 5 if shared else layout.main_parameters * 3 // 5,
-    }
+    if variant.endswith("__shared"):
+        assert shared
+        assert policy.model_scale["shared_encoder_attribution"] == "actor"
+        targets = policy.model_scale["role_targets"]
+        assert targets["actor"] + targets["shared_encoder"] == layout.main_parameters * 2 // 5
+        assert targets["critic"] == layout.main_parameters * 3 // 5
+    else:
+        assert policy.model_scale["role_targets"] == {
+            "shared_encoder": layout.main_parameters * 2 // 5 if shared else 0,
+            "actor": layout.main_parameters // 5 if shared else layout.main_parameters * 2 // 5,
+            "critic": layout.main_parameters * 2 // 5 if shared else layout.main_parameters * 3 // 5,
+        }
     base = getattr(policy, "policy", policy)
     config = base.config
     if hasattr(config, "encoder_config"):
@@ -480,7 +494,7 @@ def test_core_presets_have_explicit_conventional_layouts(variant, scale):
         assert len(base.critic_encoder.layers) == layout.layers
     if hasattr(config, "decoder_config"):
         blocks = getattr(base.decoder, "layers", getattr(base.decoder, "blocks", None))
-        assert len(blocks) == layout.decoder_layers
+        assert len(blocks) == (2 if two_block_qcx else 1)
     if hasattr(config, "actor_encoder_config"):
         actor_encoder = base.actor_encoder if hasattr(base, "actor_encoder") else base.actor.encoder
         if getattr(config, "shared_encoder_config", None) is not None:
@@ -532,10 +546,14 @@ def test_mat_and_off_policy_critics_use_matching_observation_encoder_layouts(var
 def test_hidden_presets_remain_explicitly_available(variant):
     with torch.device("meta"):
         policy = make_policy(variant)
-    assert policy.model_scale["layout_version"] == SCALE_LAYOUTS[DEFAULT_MODEL_SCALE].version
+    layout = SCALE_LAYOUTS[DEFAULT_MODEL_SCALE]
+    expected_version = f"{layout.version_prefix}-v2" if variant == "mat_qcx__no_nop" else layout.version
+    assert policy.model_scale["layout_version"] == expected_version
 
 
-@pytest.mark.parametrize("variant", ["ppo", "mappo__deepset_critic", "mat_qcx", "tmasac__lstm"])
+@pytest.mark.parametrize("variant", [
+    "ppo", "mappo__deepset_critic", "mat_qcx", "tmasac__lstm", "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
+])
 def test_task_shapes_do_not_resize_the_layout(variant):
     with torch.device("meta"):
         small = make_policy(variant, n_agents=2)
@@ -928,21 +946,21 @@ def test_tmasac_qcx_actor_head_produces_actions_at_every_scale(variant: str, sca
 
 
 @pytest.mark.parametrize("scale", list_model_scales())
-def test_shared_mat_v_critics_and_decoders_use_common_dimensions(scale):
+def test_mat_v_critics_and_decoder_dimensions(scale: str) -> None:
     with torch.device("meta"):
         policies = [
             make_policy(name, scale, use_nop=False) for name in ("mat_ind", "mat_qcx", "mat_ind__lstm", "mat_qcx__lstm")
         ]
     assert all(policy.config.critic_config == policies[0].config.critic_config for policy in policies)
-    assert policies[1].config.decoder_config == policies[3].config.decoder_config
     assert policies[0].config.actor_head_hidden_dims == policies[2].config.actor_head_hidden_dims
     layout = SCALE_LAYOUTS[scale]
-    for policy in (policies[1], policies[3]):
-        assert policy.config.decoder_config.dim_feedforward == layout.qcx_ff_width
+    for policy, depth, width in ((policies[1], 2, layout.mat_qcx_decoder_ff), (policies[3], 1, layout.qcx_ff_width)):
+        assert len(policy.decoder.layers) == depth
+        assert policy.config.decoder_config.dim_feedforward == width
         for block in policy.decoder.layers:
             assert (block.linear1.in_features, block.linear1.out_features, block.linear2.out_features) == (
                 layout.decoder_width,
-                layout.qcx_ff_width,
+                width,
                 layout.decoder_width,
             )
 
@@ -952,7 +970,7 @@ def test_shared_mat_v_critics_and_decoders_use_common_dimensions(scale):
 def test_mat_heads_use_identical_encoders_and_matched_non_attention_budgets(
     scale: str, recurrent: bool, wall_easy_actor_shape: None,
 ) -> None:
-    variants = ("mat_ind__lstm", "mat_qcx__lstm") if recurrent else ("mat_ind", "mat_qcx", "mat_orig")
+    variants = ("mat_ind__lstm", "mat_qcx__lstm") if recurrent else ("mat_ind", "mat_orig")
     with torch.device("meta"):
         policies = [make_policy(variant, scale, n_agents=5, use_nop=False) for variant in variants]
     reference = policies[0]
@@ -966,8 +984,32 @@ def test_mat_heads_use_identical_encoders_and_matched_non_attention_budgets(
         actor_count = counts["roles"]["actor"]["trainable"]
         head_counts.append(actor_count - encoder_count - counts["processing"]["actor_decoder_attention_parameters"])
     assert max(head_counts) / min(head_counts) < 1.01
-    assert policies[1].config.critic_config == reference.config.critic_config
+    if recurrent:
+        assert policies[1].config.critic_config == reference.config.critic_config
     assert policies[1].critic_encoder_config == reference.critic_encoder_config
+
+
+@pytest.mark.parametrize("scale", list_model_scales())
+@pytest.mark.parametrize(("independent", "shared"), [
+    ("mappo__deepset_critic", "mappo__shared"), ("mat_ind", "mat_ind__shared"), ("mat_qcx", "mat_qcx__shared"),
+])
+def test_shared_public_encoder_preserves_actor_and_main_budget(
+    scale: str, independent: str, shared: str, wall_easy_actor_shape: None,
+) -> None:
+    with torch.device("meta"):
+        reference = make_policy(independent, scale, n_agents=5, use_nop=False)
+        policy = make_policy(shared, scale, n_agents=5, use_nop=False)
+    baseline = count_policy_parameters(reference)
+    counts = count_policy_parameters(policy)
+    roles = counts["roles"]
+    encoder_count = sum(parameter.numel() for parameter in policy.actor_encoder.parameters())
+    assert roles["shared_encoder"]["trainable"] == encoder_count
+    assert roles["actor"]["trainable"] + encoder_count == baseline["roles"]["actor"]["trainable"]
+    assert counts["trainable_minus_nop"] == pytest.approx(baseline["trainable_minus_nop"], rel=0.002)
+    assert policy.nop_latent_dim == SCALE_LAYOUTS[scale].width
+    assert policy.critic_encoder.local_obs_dim == policy.nop_latent_dim + policy.hidden_local_vars_dim
+    assert policy.critic_encoder.global_obs_dim == policy.global_obs_dim + policy.hidden_global_vars_dim
+    assert policy.model_scale["role_targets"]["shared_encoder"] == pytest.approx(encoder_count, rel=0.01)
 
 
 @pytest.mark.parametrize("scale", list_model_scales())
@@ -979,13 +1021,17 @@ def test_actor_roles_and_encoder_head_depth_are_controlled_across_methods(
     with torch.device("meta"):
         policies = {variant: make_policy(variant, scale, n_agents=5, use_nop=False) for variant in variants}
     counts = {variant: count_policy_parameters(policy) for variant, policy in policies.items()}
-    actor_counts = [
-        count["roles"]["actor"]["trainable"] - count["processing"]["actor_decoder_attention_parameters"]
-        for count in counts.values()
-    ]
-    assert max(actor_counts) / min(actor_counts) < 1.015
+    # One attention pair is added above the actor budget. Feed-forward QCX
+    # pays for its second pair by reducing encoder FF capacity.
+    actor_counts = {
+        variant: count["roles"]["actor"]["trainable"] - (
+            count["processing"]["actor_decoder_attention_parameters"] // (2 if variant == "mat_qcx" else 1)
+        )
+        for variant, count in counts.items()
+    }
+    assert max(actor_counts.values()) / min(actor_counts.values()) < 1.015
     target = SCALE_LAYOUTS[scale].main_parameters * 2 // 5
-    assert all(abs(count / target - 1) < 0.015 for count in actor_counts)
+    assert all(abs(count / target - 1) < 0.015 for count in actor_counts.values())
     encoder_layers = SCALE_LAYOUTS[scale].layers
     for variant in variants:
         policy = policies[variant]
@@ -1000,17 +1046,17 @@ def test_actor_roles_and_encoder_head_depth_are_controlled_across_methods(
                 critic_encoder = critic_encoder.network
         assert critic_encoder.norm.normalized_shape == policies["mat_ind"].critic_encoder.norm.normalized_shape
         encoder_count = sum(parameter.numel() for parameter in encoder.parameters())
-        base_actor_count = (
-            counts[variant]["roles"]["actor"]["trainable"]
-            - counts[variant]["processing"]["actor_decoder_attention_parameters"]
-        )
-        assert 0.8 < encoder_count / base_actor_count < 0.92
+        if variant == "mat_qcx":
+            assert policy.model_scale["actor_budget_excludes"] == ["one_decoder_block_attention"]
+            assert encoder_count > counts[variant]["roles"]["actor"]["trainable"] / 2
+        else:
+            assert 0.8 < encoder_count / actor_counts[variant] < 0.92
         assert len(encoder.layers) == encoder_layers
         if variant == "mappo__deepset_critic":
             assert len(policy.actor.mlp.layers) == SCALE_LAYOUTS[scale].actor_head_blocks
         elif variant in ("mat_qcx", "mat_orig"):
             blocks = policy.decoder.layers if variant == "mat_qcx" else policy.decoder.blocks
-            assert len(blocks) == 1
+            assert len(blocks) == (2 if variant == "mat_qcx" else 1)
         else:
             head = policy.actor_head if hasattr(policy, "actor_head") else policy.actor.head
             if not isinstance(head, ResidualMLP):
@@ -1188,7 +1234,10 @@ def test_small_nop_retains_projection_and_prediction_capacity():
     ("variant", "scale"),
     [
         (variant, DEFAULT_MODEL_SCALE)
-        for variant in ["ppo", "mappo__deepset_critic", "mat_orig", "mat_ind", "mat_dec", "mat_qcx", "mat_ind__lstm", "mat_qcx__lstm", "tmasac__slstm", "tmasac__lstm"]
+        for variant in [
+            "ppo", "mappo__deepset_critic", "mat_orig", "mat_ind", "mat_dec", "mat_qcx", "mat_ind__lstm",
+            "mat_qcx__lstm", "tmasac__slstm", "tmasac__lstm", "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
+        ]
     ]
     + [
         (variant, scale)
@@ -1246,7 +1295,7 @@ def test_scaled_auxiliary_training_and_checkpoint_restore(variant, tmp_path, sca
             "policy": layout.main_parameters,
             "nop": layout.nop_parameters,
         }
-        assert checkpoint["model_scale"]["layout_version"] == layout.version
+        assert checkpoint["model_scale"] == trainer.policy.model_scale
         restored = make_training("SwarmBots-WallEasy-v0", variant, **kwargs)
         try:
             restored.load(path)

@@ -8,20 +8,14 @@ from torch import nn
 from torch.nn.modules import module as nn_module
 
 from swarmbots.learn.action_dists.action_dist import (
-    BOUNDED_ACTION_HISTOGRAM,
     ActionNetInitialization,
     ActionDist,
-    ActionMetricsSplitterInput,
+    ActionMetricInputs,
     _accepts_keyword,
-    compute_action_metrics,
-    resolve_action_metrics_splitter,
 )
-from swarmbots.learn.summary_statistics import compute_summary_statistics
-from swarmbots.learn.action_dists.entropy_utils import compute_entropy_metrics
 from swarmbots.learn.action_dists.tanh_bijector import TanhBijector
 
 
-STD_HISTOGRAM_BINS = 11
 _COMPILES_TENSOR_VERSION = tuple(map(int, torch.__version__.split(".", 2)[:2])) >= (2, 9)
 
 
@@ -40,6 +34,8 @@ def gaussian_scale(log_stds: torch.Tensor) -> torch.Tensor:
 
 
 class ContinuousActionDist(ActionDist, abc.ABC):
+
+    _mask_std_by_agent = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -338,46 +334,17 @@ class ContinuousActionDist(ActionDist, abc.ABC):
         return self.sum_action_dim(score).to(score_dtype)
 
     @torch.no_grad()
-    def get_metrics(
-            self,
-            actions: torch.Tensor,
-            action_splitter: ActionMetricsSplitterInput = None,
-            *,
-            agent_mask: torch.Tensor | None = None,
-    ) -> dict[str, Any]:
-        splitter = resolve_action_metrics_splitter(action_splitter)
-        metrics = compute_action_metrics(actions, splitter, histogram=BOUNDED_ACTION_HISTOGRAM)
-        distribution = getattr(self, "distribution", None)
-        if distribution is not None:
-            metrics.update(compute_entropy_metrics(
-                distribution.entropy(),
-                agent_mask=agent_mask,
-                action_splitter=splitter,
-                name="ent_normal" if self.squash_output else "ent",
-            ))
+    def metric_inputs(self) -> ActionMetricInputs:
+        std = self._std_values_for_metrics() if isinstance(getattr(self, "log_stds", None), torch.Tensor) else None
+        name = "ent_normal" if self.squash_output else "ent"
+        return ActionMetricInputs(
+            entropies={} if self.distribution is None else {name: self.distribution.entropy()},
+            std=std,
+            mask_std_by_agent=self._mask_std_by_agent,
+            shared_std=std is not None and std.ndim >= 1 and std.shape[-1] == 1 and self.action_dim > 1,
+        )
 
-        if not hasattr(self, "log_stds"):
-            return metrics
-        log_stds = getattr(self, "log_stds")
-        if not isinstance(log_stds, torch.Tensor):
-            return metrics
-
-        std_values = self._std_values_for_metrics(agent_mask)
-
-        can_split_stds = not (std_values.ndim >= 1 and std_values.shape[-1] == 1 and self.action_dim > 1)
-        if splitter is not None and can_split_stds:
-            for key, split_stds in splitter(std_values).items():
-                metrics[f"std_{key}"] = compute_summary_statistics(
-                    split_stds, find_min=True, find_max=True, make_histogram=STD_HISTOGRAM_BINS
-                )
-        else:
-            metrics["std"] = compute_summary_statistics(
-                std_values, find_min=True, find_max=True, make_histogram=STD_HISTOGRAM_BINS
-            )
-
-        return metrics
-
-    def _std_values_for_metrics(self, agent_mask: torch.Tensor | None) -> torch.Tensor:
+    def _std_values_for_metrics(self) -> torch.Tensor:
         return gaussian_scale(self.log_stds)
 
     @staticmethod

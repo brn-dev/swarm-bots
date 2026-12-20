@@ -884,7 +884,10 @@ def test_checkpoint_recording_noise_overrides(
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("variant", ["mat_qcx", "mat_ind__lstm", "tmasac__slstm", "matd3__deepset_critic", "tmatd3"])
+@pytest.mark.parametrize("variant", [
+    "mat_qcx", "mat_ind__lstm", "tmasac__slstm", "matd3__deepset_critic", "tmatd3",
+    "mappo__shared", "mat_ind__shared", "mat_qcx__shared",
+])
 @pytest.mark.parametrize("autoreset_mode", [AutoresetMode.SAME_STEP, AutoresetMode.NEXT_STEP])
 def test_checkpoint_recording_restores_actor_and_normalization_and_writes_complete_episodes(
     variant: str,

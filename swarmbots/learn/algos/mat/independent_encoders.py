@@ -42,6 +42,7 @@ def make_critic_encoder(
     *,
     env: Any,
     max_agents: int,
+    shared_encoder: bool = False,
 ) -> tuple[MATEncoderConfig, nn.Module]:
     from swarmbots.learn.algos.r_mat.r_mat_encoder import RMATEncoder, RMATEncoderConfig
 
@@ -55,10 +56,12 @@ def make_critic_encoder(
             resolved, use_agent_attention=True, local_obs_encoder_config=MLPConfig(hidden_dims=[resolved.d_model]),
         )
     encoder_class = RMATEncoder if isinstance(resolved, RMATEncoderConfig) else MATEncoder
+    if shared_encoder and (isinstance(actor_config, RMATEncoderConfig) or isinstance(resolved, RMATEncoderConfig)):
+        raise ValueError("Shared actor and critic encoders require feed-forward MAT policies.")
     return resolved, encoder_class(
         config=resolved,
         max_agents=max_agents,
-        local_obs_dim=env.local_obs_dim + env.hidden_local_vars_dim,
+        local_obs_dim=(actor_config.d_model if shared_encoder else env.local_obs_dim) + env.hidden_local_vars_dim,
         global_obs_dim=env.global_obs_dim + env.hidden_global_vars_dim,
     )
 
@@ -83,3 +86,27 @@ def encode_critic_observations(
             features = features.masked_fill(~agent_mask.unsqueeze(-1), 0.0)
         return features, *state
     return result if agent_mask is None else result.masked_fill(~agent_mask.unsqueeze(-1), 0.0)
+
+
+def evaluate_token_critic(
+    critic_encoder: nn.Module,
+    critic: nn.Module,
+    local_obs: torch.Tensor,
+    global_obs: torch.Tensor,
+    hidden_local_vars: torch.Tensor | None,
+    hidden_global_vars: torch.Tensor | None,
+    agent_mask: torch.Tensor | None,
+    *,
+    shared_latents: torch.Tensor | None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return the team value and the features used for next-observation prediction."""
+    critic_latents = encode_critic_observations(
+        critic_encoder, local_obs if shared_latents is None else shared_latents, global_obs,
+        hidden_local_vars, hidden_global_vars, agent_mask,
+    )
+    values = critic(critic_latents, agent_mask=agent_mask)
+    if shared_latents is None:
+        return values, critic_latents
+    if agent_mask is not None:
+        shared_latents = shared_latents.masked_fill(~agent_mask.unsqueeze(-1), 0.0)
+    return values, shared_latents

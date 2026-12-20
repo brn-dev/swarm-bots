@@ -13,7 +13,7 @@ from swarmbots.learn.action_dists.hybrid_action_dist import (
     bernoulli_config_to_dict,
     continuous_config_to_dicts,
 )
-from swarmbots.learn.algos.mat.independent_encoders import encode_critic_observations, make_critic_encoder, make_value_head
+from swarmbots.learn.algos.mat.independent_encoders import evaluate_token_critic, make_critic_encoder, make_value_head
 from swarmbots.learn.algos.mat.mat_encoder import MATEncoder, MATEncoderConfig
 from swarmbots.learn.algos.mat_qc_base_policy import MATCriticConfig
 from swarmbots.learn.algos.mat_qc_base_policy import _ensure_torch_compile_available
@@ -52,6 +52,7 @@ class MATIndPolicyConfig:
     compile_mode: str = "default"
     actor_head_init_gain: float = 1.0
     action_net_init_gain: float = 0.01
+    shared_encoder: bool = False
 
 
 class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
@@ -114,11 +115,11 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         # critic-communication ablations can start from identical actors.
         self.critic_encoder_config, self.critic_encoder = make_critic_encoder(
             config.critic_encoder_config, self.actor_encoder_config,
-            env=env, max_agents=self.max_agents,
+            env=env, max_agents=self.max_agents, shared_encoder=config.shared_encoder,
         )
         self.d_model_critic_encoder = self.critic_encoder_config.d_model
-        self.nop_latent_dim = self.d_model_critic_encoder
-        self.nop_latent_source = "critic_encoder"
+        self.nop_latent_dim = self.d_model_encoder if config.shared_encoder else self.d_model_critic_encoder
+        self.nop_latent_source = "shared_encoder" if config.shared_encoder else "critic_encoder"
         self.critic = make_value_head(config.critic_config, self.d_model_critic_encoder, config.act_fn_cls)
 
         self._generate_actions_fn: Callable[..., tuple[torch.Tensor, torch.Tensor | None]] = self._generate_actions_impl
@@ -163,6 +164,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         return {
             "mat_ind_policy_config": {
                 "encoder_config": serialize_dataclass(self.actor_encoder_config),
+                "shared_encoder": self.config.shared_encoder,
                 "critic_encoder_config": serialize_dataclass(self.critic_encoder_config),
                 "critic_config": serialize_dataclass(self.config.critic_config),
                 "actor_head_hidden_dims": self.config.actor_head_hidden_dims,
@@ -206,12 +208,9 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             deterministic=deterministic,
             return_log_probs=True,
         )
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
-        )
-        values = self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
+        values, _ = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=augmented_observations if self.config.shared_encoder else None,
         )
         return actions, log_probs, values
 
@@ -265,7 +264,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         actions = self._policy_actions(batch.actions, batch.agent_mask)
         action_dtypes = getattr(batch, "action_dtypes", None)
         if action_dtypes is None and self.action_dist.compile_friendly:
-            log_probs, values, critic_observations = self._evaluate_actions_core(
+            log_probs, values, nop_latents = self._evaluate_actions_core(
                 local_obs=batch.local_obs,
                 global_obs=batch.global_obs,
                 hidden_local_vars=batch.hidden_local_vars,
@@ -275,7 +274,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
                 actions=actions,
             )
         else:
-            latent_pi, values, critic_observations = self._evaluate_latent_and_values(
+            latent_pi, values, nop_latents = self._evaluate_latent_and_values(
                 local_obs=batch.local_obs,
                 global_obs=batch.global_obs,
                 hidden_local_vars=batch.hidden_local_vars,
@@ -285,7 +284,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             log_probs = self._score_rollout_actions(latent_pi, actions, batch.previous_actions, action_dtypes)
             log_probs = self._mask_log_probs(log_probs, batch.agent_mask)
 
-        return log_probs, values, {}, {}, critic_observations
+        return log_probs, values, {}, {}, nop_latents
 
     @policy_inference_step
     def predict_values(
@@ -298,13 +297,14 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             previous_actions: torch.Tensor | None = None,
     ) -> torch.Tensor:
         _ = previous_actions
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+        shared_latents = (
+            self.actor_encoder(local_obs, global_obs, agent_mask=agent_mask) if self.config.shared_encoder else None
         )
-        return self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
+        values, _ = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=shared_latents,
         )
+        return values
 
     def _evaluate_latent_and_values(
             self,
@@ -339,14 +339,11 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             augmented_observations,
         )
         latent_pi = self.actor_head(actor_observations).contiguous()
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+        values, nop_latents = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=augmented_observations if self.config.shared_encoder else None,
         )
-        values = self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
-        )
-        return latent_pi, values, critic_observations
+        return latent_pi, values, nop_latents
 
     def _evaluate_actions_core(
             self,
@@ -380,7 +377,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             previous_actions: torch.Tensor | None,
             actions: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        latent_pi, values, critic_observations = self._evaluate_latent_and_values_impl(
+        latent_pi, values, nop_latents = self._evaluate_latent_and_values_impl(
             local_obs=local_obs,
             global_obs=global_obs,
             hidden_local_vars=hidden_local_vars,
@@ -389,7 +386,7 @@ class MATIndPolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         )
         self.action_dist.update_latent_features(latent_pi)
         log_probs = self.action_dist.log_prob(actions, previous_actions=previous_actions)
-        return self._mask_log_probs(log_probs, agent_mask), values, critic_observations
+        return self._mask_log_probs(log_probs, agent_mask), values, nop_latents
 
     @policy_inference_step
     def act(

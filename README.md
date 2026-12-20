@@ -8,9 +8,9 @@ The benchmark studies how a team learns to move, assemble, and manipulate object
 
 | Wall traversal | Finding a hidden opening |
 | --- | --- |
-| ![SwarmBots wall traversal](https://raw.githubusercontent.com/brn-dev/swarm-bots/main/docs/assets/wall.gif) | ![SwarmBots finding an opening](https://raw.githubusercontent.com/brn-dev/swarm-bots/main/docs/assets/find-opening.gif) |
+| ![SwarmBots wall traversal](https://raw.githubusercontent.com/brn-dev/swarmbots/main/docs/assets/wall.gif) | ![SwarmBots finding an opening](https://raw.githubusercontent.com/brn-dev/swarmbots/main/docs/assets/find-opening.gif) |
 
-**SwarmBots is alpha and under active development.** Task difficulty, rewards, and success conditions may change. Wall, PO-wall, and FindOpening scenarios are beta after extensive internal testing; other scenarios are alpha. [Scenario maturity and versioning](https://github.com/brn-dev/swarm-bots/blob/main/docs/scenarios.md#scenario-maturity-and-versioning) explains testing confidence and comparability across versions.
+**SwarmBots is alpha and under active development.** Task difficulty, rewards, and success conditions may change. Wall, PO-wall, and FindOpening scenarios are beta after extensive internal testing; other scenarios are alpha. [Scenario maturity and versioning](https://github.com/brn-dev/swarmbots/blob/main/docs/scenarios.md#scenario-maturity-and-versioning) explains testing confidence and comparability across versions.
 
 ## Research goals and capabilities
 
@@ -39,7 +39,9 @@ There are **18 registered tasks**, with eight forming the core evaluation suite.
 | Climbing and navigation | `Climb`, `VerticalReach`, `MoveToGoal` | Reaching platform, elevated, or planar goals |
 | Payload transport | `PayloadPlane`, `PayloadStep`, `DualPayloadPlane`, `PayloadGoal`, `PayloadGoalSequence`, `MultiPayloadGoal` | Cooperative object transport and delivery |
 
-The [scenario catalog](https://github.com/brn-dev/swarm-bots/blob/main/docs/scenarios.md) lists exact IDs, observations, and success criteria. `swarmbots describe <benchmark-id>` prints a task summary. The [benchmark protocol](https://github.com/brn-dev/swarm-bots/blob/main/docs/benchmark_protocol.md) defines the core suite and reporting procedure.
+The [scenario catalog](https://github.com/brn-dev/swarmbots/blob/main/docs/scenarios.md) lists exact IDs, observations, and success criteria. `swarmbots describe <benchmark-id>` prints a task summary. The [benchmark protocol](https://github.com/brn-dev/swarmbots/blob/main/docs/benchmark_protocol.md) defines the core suite and reporting procedure.
+
+See [swarmbots-results](https://github.com/brn-dev/swarmbots-results) for preliminary experiments and per-seed results.
 
 ## Install
 
@@ -48,22 +50,22 @@ The [scenario catalog](https://github.com/brn-dev/swarm-bots/blob/main/docs/scen
 For the runnable examples, install a source checkout with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-git clone https://github.com/brn-dev/swarm-bots.git
-cd swarm-bots
+git clone https://github.com/brn-dev/swarmbots.git
+cd swarmbots
 uv sync --locked
 ```
 
-On Windows and Linux, the checkout selects CUDA PyTorch and matching Triton dependencies. CUDA training and evaluation require the driver and compiler configuration described in [GPU setup](https://github.com/brn-dev/swarm-bots/blob/main/docs/gpu_setup.md), because environments compile tensor operations by default. Policy compilation is a separate option.
+On Windows and Linux, the checkout selects CUDA PyTorch and matching Triton dependencies. CUDA training and evaluation require the driver and compiler configuration described in [GPU setup](https://github.com/brn-dev/swarmbots/blob/main/docs/gpu_setup.md), because environments compile tensor operations by default. Policy compilation is a separate option.
 
 To add the published alpha release to an existing project instead:
 
 ```bash
-uv add "swarmbots==0.1.0a4"
+uv add "swarmbots==0.1.0a5"
 ```
 
-See the [versioned documentation](https://github.com/brn-dev/swarm-bots/tree/v0.1.0a4/docs) for the published package.
+See the [versioned documentation](https://github.com/brn-dev/swarmbots/tree/v0.1.0a5/docs) for the published package.
 
-**On Windows, the PyPI installation selects CPU-only PyTorch by default.** Configure the application project's CUDA dependencies using [published-package GPU setup](https://github.com/brn-dev/swarm-bots/blob/main/docs/gpu_setup.md#using-the-published-package). The checkout's CUDA configuration does not carry over to other projects.
+**On Windows, the PyPI installation selects CPU-only PyTorch by default.** Configure the application project's CUDA dependencies using [published-package GPU setup](https://github.com/brn-dev/swarmbots/blob/main/docs/gpu_setup.md#using-the-published-package). The checkout's CUDA configuration does not carry over to other projects.
 
 ## Quick start
 
@@ -105,11 +107,11 @@ finally:
 
 Observations and actions are batched PyTorch tensors on the simulation device. Policies receive robot observations, public task information, and an active-agent mask. Actors may combine public observations across agents; privileged fields are reserved for training critics and diagnostics.
 
-SwarmBots uses Gymnasium spaces and step conventions, with immediate autoreset when an episode ends. Libraries and wrappers expecting NumPy arrays need an adapter. The [Python API guide](https://github.com/brn-dev/swarm-bots/blob/main/docs/api.md) explains tensor fields and episode handling. The [standalone PPO example](https://github.com/brn-dev/swarm-bots/tree/main/examples#train-without-the-included-learning-framework) provides a complete PyTorch training loop independent of the included learning framework.
+SwarmBots uses Gymnasium spaces and step conventions, with immediate autoreset when an episode ends. Libraries and wrappers expecting NumPy arrays need an adapter. The [Python API guide](https://github.com/brn-dev/swarmbots/blob/main/docs/api.md) explains tensor fields and episode handling. The [standalone PPO example](https://github.com/brn-dev/swarmbots/tree/main/examples#train-without-the-included-learning-framework) provides a complete PyTorch training loop independent of the included learning framework.
 
 ## Baseline reinforcement learning algorithms
 
-SwarmBots includes a suite of **PPO, MAPPO, MAT, SAC, DDPG, and TD3-based learners**, with attention-based and decentralized actors, Deep Set and transformer critics, and recurrent variants. Fixed model-size tiers and optional next-observation prediction (NOP) support architecture and auxiliary-objective comparisons. The [learning guide](https://github.com/brn-dev/swarm-bots/blob/main/docs/learning.md) lists presets, training settings, and differences from the original methods; the [model reference](https://github.com/brn-dev/swarm-bots/blob/main/docs/policy_parameters/model_scale.md#experimental-comparisons) explains controlled comparison pairs.
+SwarmBots includes a suite of **PPO, MAPPO, MAT, SAC, DDPG, and TD3-based learners**, with attention-based and decentralized actors, Deep Set and transformer critics, and recurrent variants. Fixed model-size tiers and optional next-observation prediction (NOP) support architecture and auxiliary-objective comparisons. The [learning guide](https://github.com/brn-dev/swarmbots/blob/main/docs/learning.md) lists presets, training settings, and differences from the original methods; the [model reference](https://github.com/brn-dev/swarmbots/blob/main/docs/policy_parameters/model_scale.md#experimental-comparisons) explains controlled comparison pairs.
 
 The checkout includes a script that trains a baseline, evaluates it, and records videos:
 
@@ -131,7 +133,7 @@ This example saves to `runs/first-mappo/`, which must not already exist. Without
 | `evaluation.json` | Evaluation episodes and summary scores |
 | `videos/*.mp4` | Qualitative inspection of the trained policy |
 
-The [runnable examples](https://github.com/brn-dev/swarm-bots/tree/main/examples#readme) cover other presets and command options. The learning guide also covers [Python training and checkpoint continuation](https://github.com/brn-dev/swarm-bots/blob/main/docs/learning.md#continue-a-checkpoint), while [log plotting](https://github.com/brn-dev/swarm-bots/blob/main/docs/log_plotting.md) covers learning curves.
+The [runnable examples](https://github.com/brn-dev/swarmbots/tree/main/examples#readme) cover other presets and command options. The learning guide also covers [Python training and checkpoint continuation](https://github.com/brn-dev/swarmbots/blob/main/docs/learning.md#continue-a-checkpoint), while [log plotting](https://github.com/brn-dev/swarmbots/blob/main/docs/log_plotting.md) covers learning curves.
 
 ## Evaluate and record
 
@@ -152,26 +154,26 @@ result = evaluate_policy(
 print(result.mean_return, result.success_rate)
 ```
 
-Configure evaluation mode, deterministic actions, and frozen normalization before evaluation; `action_mode` only records that configuration. For included baselines, `from swarmbots.learn import as_benchmark_policy` provides an adapter: `policy = as_benchmark_policy(trainer, deterministic=True)`, where `trainer` comes from [Python training or checkpoint continuation](https://github.com/brn-dev/swarm-bots/blob/main/docs/learning.md). Create a fresh adapter for each evaluation.
+Configure evaluation mode, deterministic actions, and frozen normalization before evaluation; `action_mode` only records that configuration. For included baselines, `from swarmbots.learn import as_benchmark_policy` provides an adapter: `policy = as_benchmark_policy(trainer, deterministic=True)`, where `trainer` comes from [Python training or checkpoint continuation](https://github.com/brn-dev/swarmbots/blob/main/docs/learning.md). Create a fresh adapter for each evaluation.
 
-[Protocol 0.1](https://github.com/brn-dev/swarm-bots/blob/main/docs/benchmark_protocol.md) defines comparable scores using unmodified tasks, seeds `1000`–`1004`, and 256 first episodes per seed, for **1,280 episodes per task**. Reports contain per-task return and success where defined, mean and standard deviation across seed-level results, and the package version, Git commit, checkpoint, and training budget. Evaluation samples the registered morphology pool; it does not test unseen morphologies.
+[Protocol 0.1](https://github.com/brn-dev/swarmbots/blob/main/docs/benchmark_protocol.md) defines comparable scores using unmodified tasks, seeds `1000`–`1004`, and 256 first episodes per seed, for **1,280 episodes per task**. Reports contain per-task return and success where defined, mean and standard deviation across seed-level results, and the package version, Git commit, checkpoint, and training budget. Evaluation samples the registered morphology pool; it does not test unseen morphologies.
 
-`swarmbots record <benchmark-id> --checkpoint <path> --variant <variant>` records a saved checkpoint. The [recording guide](https://github.com/brn-dev/swarm-bots/blob/main/docs/recording.md) covers complete commands and video options.
+`swarmbots record <benchmark-id> --checkpoint <path> --variant <variant>` records a saved checkpoint. The [recording guide](https://github.com/brn-dev/swarmbots/blob/main/docs/recording.md) covers complete commands and video options.
 
 ## Documentation and support
 
-The [documentation guide](https://github.com/brn-dev/swarm-bots/blob/main/docs/README.md) links setup, training, custom-policy integration, evaluation, recording, and plotting workflows. The [online diagram viewer](https://brn-dev.github.io/swarm-bots/policy-diagrams/) shows model architectures without a local installation. [Command-line tools](https://github.com/brn-dev/swarm-bots/blob/main/docs/tools.md) also inspect policy sizes and generate architecture diagrams.
+The [documentation guide](https://github.com/brn-dev/swarmbots/blob/main/docs/README.md) links setup, training, custom-policy integration, evaluation, recording, and plotting workflows. The [online diagram viewer](https://brn-dev.github.io/swarmbots/policy-diagrams/) shows model architectures without a local installation. [Command-line tools](https://github.com/brn-dev/swarmbots/blob/main/docs/tools.md) also inspect policy sizes and generate architecture diagrams.
 
-[GitHub issues](https://github.com/brn-dev/swarm-bots/issues) and email to Dominik Baron at [dominik.b4ron@gmail.com](mailto:dominik.b4ron@gmail.com) are the channels for bug reports and task-design feedback. Reports are most useful with the task ID, version or commit, command, seed, and observed behavior.
+[GitHub issues](https://github.com/brn-dev/swarmbots/issues) and email to Dominik Baron at [dominik.b4ron@gmail.com](mailto:dominik.b4ron@gmail.com) are the channels for bug reports and task-design feedback. Reports are most useful with the task ID, version or commit, command, seed, and observed behavior.
 
 ## Citation
 
-Software citation metadata for the version used in an experiment is available in [CITATION.cff](https://github.com/brn-dev/swarm-bots/blob/main/CITATION.cff).
+Software citation metadata for the version used in an experiment is available in [CITATION.cff](https://github.com/brn-dev/swarmbots/blob/main/CITATION.cff).
 
 The benchmark and policy designs are described in Dominik Baron (2026), *SwarmBots: a GPU-accelerated multi-agent continuous control benchmark with transformer baselines*, master's thesis, Johannes Kepler University Linz ([published thesis](https://resolver.obvsg.at/urn:nbn:at:at-ubl:1-108602), [source and supplementary material](https://github.com/brn-dev/msc-thesis-swarmbots-qcx-tmasac-nop-smb)).
 
-The included learners adapt the original algorithms to a shared team objective. The [method differences](https://github.com/brn-dev/swarm-bots/blob/main/docs/learning.md#differences-from-the-original-multi-agent-methods) affect comparisons with original implementations. [References and attribution](https://github.com/brn-dev/swarm-bots/blob/main/docs/references.md) maps learners to their papers and credits the scientific software. Reusable entries are available in [references.bib](https://github.com/brn-dev/swarm-bots/blob/main/references.bib).
+The included learners adapt the original algorithms to a shared team objective. The [method differences](https://github.com/brn-dev/swarmbots/blob/main/docs/learning.md#differences-from-the-original-multi-agent-methods) affect comparisons with original implementations. [References and attribution](https://github.com/brn-dev/swarmbots/blob/main/docs/references.md) maps learners to their papers and credits the scientific software. Reusable entries are available in [references.bib](https://github.com/brn-dev/swarmbots/blob/main/references.bib).
 
 ## License
 
-SwarmBots is released under the [Apache License 2.0](https://github.com/brn-dev/swarm-bots/blob/main/LICENSE).
+SwarmBots is released under the [Apache License 2.0](https://github.com/brn-dev/swarmbots/blob/main/LICENSE).

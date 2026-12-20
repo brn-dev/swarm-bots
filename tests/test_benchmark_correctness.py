@@ -273,19 +273,57 @@ def test_wall_threshold_observations_retain_custom_order_and_latch_crossings(
     )
     try:
         observations, _ = env.reset(seed=7)
-        assert observations["hidden_local_vars"][0, 0].tolist() == [0.0, 1.0]
+        assert observations["hidden_local_vars"][0, 0].tolist() == [0.0, 1.0, 1.0]
         actions = {key: torch.zeros(space.shape, device=env.device) for key, space in env.action_space.items()}
         root_y = int(env._metadata.unit_qpos_adr[0]) + 1
         env._qpos[0, root_y] = 1.6
         observations, *_ = env.step(actions)
-        assert observations["hidden_local_vars"][0, 0].tolist() == [1.0, 1.0]
+        assert observations["hidden_local_vars"][0, 0].tolist() == [1.0, 1.0, 1.0]
         env._qpos[0, root_y] = 1.1
         observations, *_ = env.step(actions)
-        assert observations["hidden_local_vars"][0, 0].tolist() == [1.0, 1.0]
+        assert observations["hidden_local_vars"][0, 0].tolist() == [1.0, 1.0, 1.0]
         observations, _ = env.reset(seed=7)
-        assert observations["hidden_local_vars"][0, 0].tolist() == [0.0, 1.0]
+        assert observations["hidden_local_vars"][0, 0].tolist() == [0.0, 1.0, 1.0]
     finally:
         env.close()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("settle_time", [0.0, 0.01])
+def test_wall_climb_flag_survives_backtracking_until_its_own_reset(settle_time: float) -> None:
+    env = make_env(
+        "SwarmBots-POWallMedium-v0", num_envs=2, device="cpu", episode_length=2, compile_tensor_operations=False,
+        scenario_kwargs=dict(
+            unit_start_locations=MJWPreConnectedUnitLocationsConfig(num_units=1, pool_seeds=[42000], z_pos=3.0),
+            compile_reward_kernel=False, reset_settle_time=settle_time,
+            swarm_start_y=0.6, wall_distance=1.0,
+        ),
+    )
+    try:
+        observations, _ = env.reset(seed=7)
+        assert observations["global_obs"].shape == (2, 0)
+        assert observations["hidden_local_vars"].shape == env.observation_space["hidden_local_vars"].shape == (2, 1, 3)
+        assert not observations["hidden_local_vars"].any()
+        root_y = int(env._metadata.unit_qpos_adr[0]) + 1
+        actions = {key: torch.zeros(space.shape) for key, space in env.action_space.items()}
+        env._qpos[:, root_y] = 1.1
+        observations, *_ = env.step(actions)
+        assert observations["hidden_local_vars"][:, 0].tolist() == [[0., 0., 1.], [0., 0., 1.]]
+
+        observations, _ = env.reset(options={"reset_mask": torch.tensor([True, False])})
+        assert observations["hidden_local_vars"][:, 0].tolist() == [[0., 0., 0.], [0., 0., 1.]]
+        env._qpos[1, root_y] = 0.6
+        observations, _, _, truncated, info = env.step(actions)
+        assert truncated.tolist() == [False, True]
+        assert info["final_obs"]["hidden_local_vars"][1, 0].tolist() == [0., 0., 1.]
+        assert not observations["hidden_local_vars"].any()
+    finally:
+        env.close()
+
+
+def test_wall_without_climb_shaping_only_exposes_pass_flags() -> None:
+    scenario = make_scenario("SwarmBots-WallEasy-v0")
+    assert scenario.get_single_observation_space()["hidden_local_vars"].shape[-1] == len(scenario.wall_pass_thresholds)
 
 
 @pytest.mark.integration

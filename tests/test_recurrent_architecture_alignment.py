@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import pytest
 import torch
@@ -8,7 +8,8 @@ from swarmbots.learn import list_model_scales
 from swarmbots.learn.algos.mat import MATEncoderConfig
 from swarmbots.learn.algos.r_mat import RMATEncoder
 from swarmbots.learn.parameter_counts import count_policy_parameters
-from test_model_scale import make_policy
+from swarmbots.learn.presets.model_scale import SCALE_LAYOUTS
+from test_model_scale import _make_env, make_policy
 
 
 def _parameter_shapes(module: nn.Module) -> dict[str, torch.Size]:
@@ -53,11 +54,20 @@ def test_recurrent_td3_critics_share_mat_memory_allocation(variant: str, scale: 
         ("mat_qcx", "mat_qcx__lstm"),
     ],
 )
-def test_recurrent_presets_add_memory_without_resizing_the_base(
+def test_recurrent_presets_add_memory_to_the_original_backbone(
     scale: str | None, baseline_variant: str, recurrent_variant: str,
 ) -> None:
     with torch.device("meta"):
         baseline = make_policy(baseline_variant, scale, use_nop=False)
+        if scale is not None and baseline_variant == "mat_qcx":
+            # Recurrent QCX keeps the standard MAT encoder and the single-block decoder.
+            standard = make_policy("mat_ind", scale, use_nop=False)
+            decoder = replace(
+                baseline.config.decoder_config, num_layers=1, dim_feedforward=SCALE_LAYOUTS[scale].qcx_ff_width,
+            )
+            baseline = type(baseline)(_make_env(), replace(
+                baseline.config, encoder_config=standard.config.encoder_config, decoder_config=decoder,
+            ))
         recurrent = make_policy(recurrent_variant, scale, use_nop=False)
 
     for field in fields(MATEncoderConfig):

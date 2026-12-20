@@ -1,16 +1,13 @@
 import abc
-from typing import Self, Any
+from typing import Self
 
 import torch
 
 from swarmbots.learn.action_dists.action_dist import (
     ActionNetInitialization,
     ActionDist,
-    ActionMetricsSplitterInput,
-    compute_action_metrics,
-    resolve_action_metrics_splitter,
+    ActionMetricInputs,
 )
-from swarmbots.learn.action_dists.entropy_utils import compute_entropy_metrics
 from swarmbots.learn.summary_statistics import HistogramConfig
 
 
@@ -37,25 +34,11 @@ class DiscreteActionDist(ActionDist, abc.ABC):
         raise NotImplementedError
 
     @torch.no_grad()
-    def get_metrics(
-            self,
-            actions: torch.Tensor,
-            action_splitter: ActionMetricsSplitterInput = None,
-            *,
-            agent_mask: torch.Tensor | None = None,
-    ) -> dict[str, Any]:
-        metrics = compute_action_metrics(
-            actions,
-            action_splitter,
+    def metric_inputs(self) -> ActionMetricInputs:
+        return ActionMetricInputs(
+            entropies={} if self.distribution is None else {"ent": self.distribution.entropy()},
             histogram=self._get_metrics_histogram(),
         )
-        if self.distribution is not None:
-            metrics.update(compute_entropy_metrics(
-                self.distribution.entropy(),
-                agent_mask=agent_mask,
-                action_splitter=resolve_action_metrics_splitter(action_splitter),
-            ))
-        return metrics
 
     def _get_metrics_histogram(self) -> HistogramConfig | int:
         return 11

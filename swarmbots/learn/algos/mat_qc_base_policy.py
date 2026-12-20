@@ -15,7 +15,7 @@ from swarmbots.learn.action_dists.hybrid_action_dist import (
     continuous_config_to_dicts,
     bernoulli_config_to_dict,
 )
-from swarmbots.learn.algos.mat.independent_encoders import encode_critic_observations, make_critic_encoder, make_value_head
+from swarmbots.learn.algos.mat.independent_encoders import evaluate_token_critic, make_critic_encoder, make_value_head
 from swarmbots.learn.algos.mat.mat_encoder import MATEncoder, MATEncoderConfig
 from swarmbots.learn.algos.ppo.base_ppo_policy import BasePPOPolicy
 from swarmbots.learn.algos.ppo.ppo import AGENTS_DIM
@@ -62,6 +62,7 @@ class MATQCBasePolicyConfig:
     compile_modules: bool = False
     compile_mode: str = "default"
     action_net_init_gain: float = 0.01
+    shared_encoder: bool = False
 
 
 def _ensure_torch_compile_available(*, compile_mode: str) -> None:
@@ -109,14 +110,41 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
 
         self.actor_encoder_config = self._build_encoder_config()
         self.actor_encoder = self._build_encoder()
+        self._initialize_branches(env)
+        self._generate_actions_fn: Callable[..., tuple[torch.Tensor, Optional[torch.Tensor]]] = self._generate_actions_impl
+        self._evaluate_latent_and_values_fn: Callable[..., tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = (
+            self._evaluate_latent_and_values_impl
+        )
+        self._evaluate_actions_core_fn: Callable[..., tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = (
+            self._evaluate_actions_core_impl
+        )
+        self._apply_optional_compile()
+
+    def _initialize_branches(self, env: BaseLearnEnvWrapper) -> None:
+        # Build the complete actor before any size-dependent critic draws for paired seeds.
+        self._initialize_decoder(env)
+        self._initialize_action_encoder()
+        self._initialize_critic_encoder(env)
+        self._initialize_value_head()
+
+    def _initialize_action_encoder(self) -> None:
+        raise NotImplementedError
+
+    def _initialize_critic_encoder(self, env: BaseLearnEnvWrapper) -> None:
+        config = self.config
         self.critic_encoder_config, self.critic_encoder = make_critic_encoder(
             config.critic_encoder_config, self.actor_encoder_config,
-            env=env, max_agents=self.max_agents,
+            env=env, max_agents=self.max_agents, shared_encoder=config.shared_encoder,
         )
         self.d_model_critic_encoder = self.critic_encoder_config.d_model
-        self.nop_latent_dim = self.d_model_critic_encoder
-        self.nop_latent_source = "critic_encoder"
+        self.nop_latent_dim = self.d_model_encoder if config.shared_encoder else self.d_model_critic_encoder
+        self.nop_latent_source = "shared_encoder" if config.shared_encoder else "critic_encoder"
 
+    def _initialize_value_head(self) -> None:
+        self.critic = make_value_head(self.config.critic_config, self.d_model_critic_encoder, self.act_fn_cls)
+
+    def _initialize_decoder(self, env: BaseLearnEnvWrapper) -> None:
+        config = self.config
         self.agent_embeddings_decoder: nn.Parameter | None = None
         if config.decoder_config.add_agent_embeddings:
             self.agent_embeddings_decoder = nn.Parameter(
@@ -162,16 +190,6 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         )
 
         self.action_dist = self._build_action_dist(env=env, latent_pi_dim=latent_pi_dim)
-
-        self.critic = make_value_head(config.critic_config, self.d_model_critic_encoder, config.act_fn_cls)
-        self._generate_actions_fn: Callable[..., tuple[torch.Tensor, Optional[torch.Tensor]]] = self._generate_actions_impl
-        self._evaluate_latent_and_values_fn: Callable[..., tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = (
-            self._evaluate_latent_and_values_impl
-        )
-        self._evaluate_actions_core_fn: Callable[..., tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = (
-            self._evaluate_actions_core_impl
-        )
-        self._apply_optional_compile()
 
     def _build_encoder_config(self) -> MATEncoderConfig:
         return replace(
@@ -265,6 +283,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
     def _get_hyper_parameters_payload(self) -> dict[str, Any]:
         return {
             "encoder_config": serialize_dataclass(self.actor_encoder_config),
+            "shared_encoder": self.config.shared_encoder,
             "critic_encoder_config": serialize_dataclass(self.critic_encoder_config),
             "decoder_config": serialize_dataclass(self.decoder_config),
             "critic_config": serialize_dataclass(self.config.critic_config),
@@ -449,12 +468,9 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             deterministic=deterministic,
             return_log_probs=True,
         )
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
-        )
-        values = self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
+        values, _ = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=augmented_observations if self.config.shared_encoder else None,
         )
         return actions, log_probs, values
 
@@ -466,7 +482,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         actions = self._policy_actions(batch.actions, batch.agent_mask)
         action_dtypes = getattr(batch, "action_dtypes", None)
         if action_dtypes is None and self.action_dist.compile_friendly:
-            log_probs, values, critic_observations = self._evaluate_actions_core(
+            log_probs, values, nop_latents = self._evaluate_actions_core(
                 local_obs=batch.local_obs,
                 global_obs=batch.global_obs,
                 hidden_local_vars=batch.hidden_local_vars,
@@ -476,7 +492,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
                 actions=actions,
             )
         else:
-            latent_pi, values, critic_observations = self._evaluate_latent_and_values(
+            latent_pi, values, nop_latents = self._evaluate_latent_and_values(
                 local_obs=batch.local_obs,
                 global_obs=batch.global_obs,
                 hidden_local_vars=batch.hidden_local_vars,
@@ -485,7 +501,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
                 actions=actions,
             )
             log_probs = self._score_rollout_actions(latent_pi, actions, batch.previous_actions, action_dtypes)
-        return log_probs, values, {}, {}, critic_observations
+        return log_probs, values, {}, {}, nop_latents
 
     @policy_inference_step
     def predict_values(
@@ -498,13 +514,14 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             previous_actions: torch.Tensor | None = None,
     ) -> torch.Tensor:
         _ = previous_actions
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+        shared_latents = (
+            self.actor_encoder(local_obs, global_obs, agent_mask=agent_mask) if self.config.shared_encoder else None
         )
-        return self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
+        values, _ = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=shared_latents,
         )
+        return values
 
     def _evaluate_latent_and_values(
             self,
@@ -554,14 +571,11 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             memory_mask=agent_mask,
         )
         latent_pi = self.actor_head(self.actor_head_input_norm(decoder_output)).contiguous()
-        critic_observations = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+        values, nop_latents = evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=augmented_observations if self.config.shared_encoder else None,
         )
-        values = self.critic(
-            critic_observations,
-            agent_mask=agent_mask,
-        )
-        return latent_pi, values, critic_observations
+        return latent_pi, values, nop_latents
 
     def _evaluate_actions_core(
             self,
@@ -595,7 +609,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
             previous_actions: torch.Tensor | None,
             actions: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        latent_pi, values, critic_observations = self._evaluate_latent_and_values_impl(
+        latent_pi, values, nop_latents = self._evaluate_latent_and_values_impl(
             local_obs=local_obs,
             global_obs=global_obs,
             hidden_local_vars=hidden_local_vars,
@@ -605,7 +619,7 @@ class MATQCBasePolicy(BasePPOPolicy[PPOSamples, PPOSamplerConfig]):
         )
         self.action_dist.update_latent_features(latent_pi)
         log_probs = self.action_dist.log_prob(actions, previous_actions=previous_actions)
-        return log_probs, values, critic_observations
+        return log_probs, values, nop_latents
 
     @policy_inference_step
     def act(

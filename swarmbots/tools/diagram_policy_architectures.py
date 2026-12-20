@@ -173,6 +173,7 @@ class Diagram:
     lanes: list[DiagramLane] = field(default_factory=list)
     width: int = 1330
     height: int = 1050
+    layout_version: str = ""
 
     def node(
         self, id: str, title: str, content: list[str | ComponentBlock], role: str,
@@ -184,8 +185,12 @@ class Diagram:
         self.edges.append(Edge(source, target, label, kind))
 
     @property
-    def parameter_summary(self):
-        return f"Main: {self.main_parameters:,} · NOP: {self.nop_parameters:,} · Total: {self.main_parameters + self.nop_parameters:,} parameters"
+    def parameter_summary(self) -> str:
+        counts = (
+            f"Main: {self.main_parameters:,} · NOP: {self.nop_parameters:,} · "
+            f"Total: {self.main_parameters + self.nop_parameters:,} parameters"
+        )
+        return f"{counts} · Layout: {self.layout_version}" if self.layout_version else counts
 
     @property
     def role_summary(self):
@@ -392,7 +397,8 @@ def annotate_component_totals(d, row):
 
     assign("actions", module_count(row, "action_dist", "actor.action_net"), "actor")
     if "actor_encoder" in nodes:
-        assign("actor_encoder", module_count(row, "actor_encoder", "_actor_encoder", "actor.encoder"), "actor")
+        role = "shared_encoder" if nodes["actor_encoder"].role == "shared" else "actor"
+        assign("actor_encoder", module_count(row, "actor_encoder", "_actor_encoder", "actor.encoder"), role)
     if "actor" in nodes:
         remaining = roles["actor"] - sum(node.parameters or 0 for node in d.nodes if node.parameter_role == "actor")
         assign("actor", remaining, "actor")
@@ -527,6 +533,7 @@ def build_diagram(row: dict[str, Any]) -> Diagram:
         row["variant"],
         row["model_scale"]["name"],
         s,
+        layout_version=row["model_scale"]["layout_version"],
         main_parameters=row["trainable_minus_nop"],
         nop_parameters=row["roles"]["next_obs_prediction"]["total"],
     )
@@ -542,9 +549,6 @@ def build_diagram(row: dict[str, Any]) -> Diagram:
         )
     )
     on_policy = "encoder_config" in cfg or "actor_config" in cfg
-    shared = ("actor_config" in cfg and "latent_pi_dim_per_agent" in cfg["actor_config"]) or (
-        cfg.get("shared_encoder_config") is not None
-    )
     d.node(
         "public",
         "Public observations",
@@ -580,59 +584,61 @@ def build_diagram(row: dict[str, Any]) -> Diagram:
         d.notes.append("Depth label counts actor/critic encoder blocks; action head/decoder depth is separate.")
     decoder_attention = row["processing"]["actor_decoder_attention_parameters"]
     if decoder_attention:
+        extra = decoder_attention
+        if "one_decoder_block_attention" in row["model_scale"]["actor_budget_excludes"]:
+            extra //= cfg["decoder_config"]["num_layers"]
         d.notes.append(
-            f"Decoder attention: {decoder_attention:,} additional parameters above the base allocation; included in Main/Actor totals."
+            f"Decoder attention: {decoder_attention:,} parameters included in the actor total. "
+            f"{extra:,} fall outside the base allocation."
         )
     source = "representation"
     if on_policy:
-        if "actor_config" in cfg:
+        flattened_ppo = "actor_config" in cfg and "latent_pi_dim_per_agent" in cfg["actor_config"]
+        if flattened_ppo:
             ac = cfg["actor_config"]
-            if shared:
-                width = ac["shared_encoder_latent_dim_per_agent"]
-                d.node(source, "Joint MLP shared encoder",
-                       [chain(row, "shared_encoder.mlp"), f"reshape/output: N \u00d7 {width}"], "shared")
-            else:
-                width = ac["latent_dim"]
-                source = "critic_encoder"
-                cc = cfg["critic_encoder_config"]
-                d.node(source, "Deep Set critic observation encoder",
-                       encoder_lines(row, cc, source, chain(row, source + ".local_obs_encoder")), "critic")
+            width = ac["shared_encoder_latent_dim_per_agent"]
+            d.node(source, "Joint MLP shared encoder",
+                   [chain(row, "shared_encoder.mlp"), f"reshape/output: N × {width}"], "shared")
+            d.edge("public", source)
+            actor_source = critic_source = source
         else:
-            ec = cfg["encoder_config"]
-            width = ec["d_model"]
-            source = "critic_encoder"
+            mappo = "actor_config" in cfg
+            shared_tokens = cfg.get("shared_encoder", False)
+            ac = cfg["actor_config"] if mappo else cfg["encoder_config"]
+            width = ac["latent_dim"] if mappo else ac["d_model"]
+            encoder = cfg["actor_encoder_config"] if mappo else ac
+            actor_source = "actor_encoder"
+            actor_lines = encoder_lines(
+                row, encoder, actor_source, chain(row, "actor_encoder.local_obs_encoder"),
+            ) if encoder else [
+                chain(row, "actor_encoder.mlp"),
+                *(["LayerNorm after each activation"] if ac.get("layer_norm") else []),
+                f"output: N × {width}",
+            ]
+            d.node(
+                actor_source, "Shared observation encoder" if shared_tokens else "Actor observation encoder",
+                actor_lines, "shared" if shared_tokens else "actor",
+            )
+            d.edge("public", actor_source)
+            if encoder:
+                add_memory(d, actor_source, encoder)
+            critic_source = "critic_encoder"
             cc = cfg["critic_encoder_config"]
             d.node(
-                source,
-                "Critic observation encoder",
-                encoder_lines(row, cc, source, chain(row, source + ".local_obs_encoder")),
+                critic_source,
+                "Deep Set critic observation encoder" if mappo else "Critic observation encoder",
+                encoder_lines(row, cc, critic_source, chain(row, "critic_encoder.local_obs_encoder")),
                 "critic",
             )
-            add_memory(d, source, cc)
-        d.edge("public", source)
-        if not shared:
-            d.edge("privileged", source, "local + global context before encoding")
-        actor_source = source
-        if not shared:
-            if "actor_config" in cfg:
-                actor_encoder_config = cfg.get("actor_encoder_config")
-                actor_lines = encoder_lines(
-                    row, actor_encoder_config, "actor_encoder", chain(row, "actor_encoder.local_obs_encoder"),
-                ) if actor_encoder_config else [chain(row, "actor_encoder.mlp"),
-                        *(["LayerNorm after each activation"] if ac.get("layer_norm") else []),
-                        f"output: N \u00d7 {width}"]
-                d.node("actor_encoder", "Actor observation encoder", actor_lines, "actor")
+            add_memory(d, critic_source, cc)
+            if shared_tokens:
+                d.edge(actor_source, critic_source, f"N × {width} shared features")
+                if glob:
+                    d.edge("public", critic_source, "global only")
             else:
-                ac = cfg["encoder_config"]
-                d.node(
-                    "actor_encoder",
-                    "Actor observation encoder",
-                    encoder_lines(row, ac, "actor_encoder", chain(row, "actor_encoder.local_obs_encoder")),
-                    "actor",
-                )
-                add_memory(d, "actor_encoder", ac)
-            d.edge("public", "actor_encoder")
-            actor_source = "actor_encoder"
+                d.edge("public", critic_source)
+            d.edge("privileged", critic_source, "local + global context before encoding")
+            source = actor_source if shared_tokens else critic_source
         if "decoder_config" in cfg:
             dec = cfg["decoder_config"]
             dec_width = dec["d_model"]
@@ -712,7 +718,7 @@ def build_diagram(row: dict[str, Any]) -> Diagram:
                 ],
                 "critic",
             )
-        elif shared:
+        elif flattened_ppo:
             d.node(
                 "value",
                 "Flattened V critic",
@@ -726,13 +732,14 @@ def build_diagram(row: dict[str, Any]) -> Diagram:
             )
         else:
             add_readout(d, row, "critic", "value", "Deep Set V critic")
-        critic_width = width if shared else cfg["critic_encoder_config"]["d_model"]
-        d.edge(source, "value", f"N × {critic_width}")
-        if shared:
+        critic_width = width if flattened_ppo else cfg["critic_encoder_config"]["d_model"]
+        d.edge(critic_source, "value", f"N × {critic_width}")
+        if flattened_ppo:
             d.edge("privileged", "value", "local + global context")
         d.node("v", "V", ["scalar per world"], "output")
         d.edge("value", "v")
     else:
+        shared = cfg.get("shared_encoder_config") is not None
         actor_cfg = cfg["actor_encoder_config"]
         acwidth = actor_cfg["d_model"]
         actor_source = "public"
@@ -1299,7 +1306,7 @@ const entries=DATA;const variant=document.getElementById('variant'),scale=docume
 </script></html>"""
     guide = (
         "README.md" if (output / "README.md").is_file()
-        else "https://github.com/brn-dev/swarm-bots/blob/main/docs/policy_parameters/diagrams/README.md"
+        else "https://github.com/brn-dev/swarmbots/blob/main/docs/policy_parameters/diagrams/README.md"
     )
     page = page.replace("GUIDE_URL", html.escape(guide, quote=True))
     page = page.replace("VARIANTS", options(variants)).replace("SCALES", options(scales)).replace("DATA", data)

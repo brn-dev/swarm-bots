@@ -1,8 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a5 - 2026-12-20
 
-- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) introduces the GPU-accelerated continuous control benchmark, its cooperative tasks and their variants, and the Python interface with videos and a runnable CPU example. A separate [policy studies section](https://brn-dev.github.io/swarmbots/#studies) reports results for TMASAC across swarm sizes and action modes.
+### Training and checkpoint compatibility
+
+- Add `mappo__shared`, `mat_ind__shared` and `mat_qcx__shared` with a public encoder trained by policy, value and next-observation prediction (NOP) losses. The MAPPO actor remains decentralized.
+- Give fixed-scale feed-forward MAT-QCX policies two decoder blocks and narrower encoder feed-forward layers at comparable actor size. [Resume earlier feed-forward MAT-QCX runs](docs/learning.md#continue-a-checkpoint) on their original revision because the optimizer parameter order also changed at custom widths.
+- Add a [per-unit climb completion flag](docs/scenarios.md#observation-contract) to privileged observations for wall tasks with climb rewards. The extra critic input makes older checkpoints for these tasks incompatible.
+- Set the default discount to `0.99` for all registered learning presets. To continue an earlier run at `0.995`, set `algorithm_kwargs={"gamma": 0.995}` when constructing the trainer.
+- Correct SAC replay diagnostics so predicted standard deviations and entropy reflect the active agents at the start of each sampled transition. Replay action summaries exclude padding, and the built-in policies report histogram and summary time separately from optimizer updates.
+
+### Website and research resources
+
+- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) introduces the cooperative tasks and Python interface with videos and a runnable CPU example. The [policy studies section](https://brn-dev.github.io/swarmbots/#studies) reports TMASAC results across swarm sizes and action modes and links to the [Mini eval results](https://brn-dev.github.io/swarmbots-results/#mini).
+- Move the source repository to [brn-dev/swarmbots](https://github.com/brn-dev/swarmbots) and the [policy diagram viewer](https://brn-dev.github.io/swarmbots/policy-diagrams/) to the corresponding GitHub Pages site. Package and citation metadata now link to the [project homepage](https://brn-dev.github.io/swarmbots/).
 
 ## 0.1.0a4 - 2026-12-09
 
@@ -30,7 +41,7 @@
 
 - Add standalone PyTorch PPO training and train/evaluate/record examples for included baselines and recurrent TD3. Preset examples default to ten million transitions and 1,024 parallel worlds, with separate output directories per run.
 - Expand training metadata with resolved settings, scheduler/controller configuration, and source provenance. Add saved-checkpoint five-seed reporting and continuation examples.
-- Add compressed-log plotting, training-seed comparisons, configurable logging profiles, and installed policy-inspection and diagram tools. An [online architecture viewer](https://brn-dev.github.io/swarm-bots/policy-diagrams/) shows the current baseline layouts.
+- Add compressed-log plotting, training-seed comparisons, configurable logging profiles, and installed policy-inspection and diagram tools. An [online architecture viewer](https://brn-dev.github.io/swarmbots/policy-diagrams/) shows the current baseline layouts.
 - Make seeded stochastic evaluation and recording reproducible, preserve training normalization and exploration state, and support actors and simulators on different devices. Use the [evaluation protocol](docs/benchmark_protocol.md) for comparable results.
 - Refocus documentation on benchmark capabilities and research workflows, with detailed task and model references separate from introductory guides.
 

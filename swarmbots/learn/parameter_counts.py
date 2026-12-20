@@ -41,6 +41,8 @@ def _parameter_role(path: str, base_policy: nn.Module) -> str:
         return "next_obs_prediction"
     if root in {"shared_encoder", "shared_observation_encoder"}:
         return "shared_encoder"
+    if root == "actor_encoder" and getattr(getattr(base_policy, "config", None), "shared_encoder", False):
+        return "shared_encoder"
     if root == "encoder":
         # Retained low-level policies may still expose an encoder under this name.
         return "critic" if hasattr(base_policy, "actor_encoder") else "shared_encoder"

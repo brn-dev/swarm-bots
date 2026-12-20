@@ -2,7 +2,7 @@
 
 The supported scales select explicit architecture layouts in [model_scale.py](../../swarmbots/learn/presets/model_scale.py). Hidden widths are fixed declarations, independent of task shapes. Parameter counting and width fitting are inspection tools, never part of policy construction.
 
-| Canonical name | Main budget | NOP budget | Current version |
+| Canonical name | Main budget | NOP budget | Base version |
 | --- | ---: | ---: | --- |
 | `2.5M NOP0.75M` | 2.5M | 0.75M | `2.5+0.75M-v1` |
 | `5M-2L NOP1M` (default) | 5M | 1M | `5M-2L+1M-v1` |
@@ -11,28 +11,28 @@ The supported scales select explicit architecture layouts in [model_scale.py](..
 | `10M-4L NOP2M` | 10M | 2M | `10M-4L+2M-v1` |
 | `10M-5L NOP2M` | 10M | 2M | `10M-5L+2M-v1` |
 
-Short names omit the NOP suffix. `model_scale=None` (CLI `--model-scale custom`) enables explicit-width builders. Fixed scales define the current fresh-run architectures at `v1`; older layouts have no aliases or checkpoint migrations. Checkpoints require matching resolved architecture settings.
+Short names omit the NOP suffix. `model_scale=None` (CLI `--model-scale custom`) enables explicit-width builders. Fixed `mat_qcx`, `mat_qcx__shared` and `mat_qcx__no_nop` use the `-v2` suffix at each scale. Older one-block checkpoints require the original code revision.
 
 ## Component allocation
 
-MAT, MAPPO, SAC, TD3 and DDPG assign approximately 40% of the base main budget to the actor. Its observation encoder receives about 80–90% of that allocation, followed by a small action head. Actor encoder widths and depths match across methods within a layout. Critic encoders and individual heads are sized consistently; a single critic omits one ordinary head instead of reallocating its parameters elsewhere. QCX and Original MAT decoder attention, recurrence, detached actor-state conditioning and reception gates add capacity above the base budgets. NOP and frozen targets are counted separately.
+MAT, MAPPO, SAC, TD3 and DDPG assign approximately 40% of the base main budget to the actor. Most observation encoders use 80–90% of the actor allocation. Feed-forward MAT-QCX reallocates some of this capacity to a second decoder block. The attention in one decoder block, recurrent memory, detached actor-state conditioning and reception gates have separate allowances. NOP and frozen targets are counted separately.
 
 | Component | Common structure | Method-specific operation |
 | --- | --- | --- |
 | Actor observation embeddings | Same local/global MLP dimensions and output width | Public inputs only; normalization/activation settings retain each family's configuration |
 | Actor encoder blocks | Same feature width, block count and two-hidden-layer local FF MLP | Attention, or an additional `D -> 2D -> D` residual MLP for local actors |
-| Action generation | Common encoder/output widths and matched non-attention head budgets | One residual MLP block, or one QCX/Original MAT decoder block with additional attention |
-| Critic observation encoder | Same embeddings, feature width, block count and local FF MLP | Attention or expanding Deep Set communication; Q encoders additionally receive actions |
+| Action generation | Common encoder and output widths | Two decoder blocks for feed-forward MAT-QCX, one decoder or residual MLP block for other token actors |
+| Critic observation encoder | Common feature width and block count | Attention or expanding Deep Set communication. Shared policies use public latents in place of local observations. Q encoders additionally receive actions. |
 | Pooled V/Q readouts | Projection, two Deep Set interactions, masked mean and two regression hidden layers | Each pooled V or Q head has the same architecture and widths; single critics omit the second head |
 | NOP | Common projection, transition and predictor layouts within a budget | Source adapters follow actual source-feature widths |
 
-The depth label counts encoder blocks in both actor and critic. A `2L` transformer actor has two attention/FF encoder blocks followed by its separate action head. Actor encoder FF branches have approximately twice the parameters of attention; critic encoder FF and communication branches have approximately equal counts. These ratios describe the repeated blocks, excluding embeddings, heads and additive recurrence. Widths vary between depth choices to preserve these ratios and comparable budgets; all methods retain identical actor widths and identical critic widths at a given scale and depth.
+The depth label counts blocks in each encoder. A `2L` shared policy executes two public blocks for action selection. Value estimation continues through two private critic blocks. The action head and decoder have separate depth settings. At a given scale and depth, the token-based methods retain common actor and critic feature widths. Feed-forward (FF) layer widths can differ.
 
 Decentralized encoders retain the same block count and FF widths; each missing attention operation receives a local residual MLP with the same leading parameter count, approximately `4D²`. This preserves the allocation between ordinary FF processing and the processing assigned to communication, while local replacements remain independent across agents. Critic readout interactions and actor head blocks are reported separately from encoder depth. Plain PPO retains its flattened MLP baseline.
 
 ## Actor encoder and action-generation layouts
 
-| Layout | Actor width D | Encoder blocks | Encoder FF hidden widths | MLP head hidden width | QCX feature width | QCX FF hidden width | Original MAT FF hidden width |
+| Layout | Actor width D | Encoder blocks | Standard encoder FF widths | MLP head hidden width | QCX feature width | One-block QCX FF width | Original MAT FF hidden width |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | 2.5M | 176 | 2 | `[360,360]` | 416 | 128 | 256 | 320 |
 | 5M-2L | 256 | 2 | `[512,512]` | 512 | 160 | 392 | 472 |
@@ -41,15 +41,28 @@ Decentralized encoders retain the same block count and FF widths; each missing a
 | 10M-4L | 264 | 4 | `[536,536]` | 776 | 192 | 600 | 696 |
 | 10M-5L | 240 | 5 | `[472,472]` | 856 | 192 | 628 | 724 |
 
-Every fixed layout uses one local residual MLP head block or one autoregressive decoder block, independently of encoder depth. MAPPO uses the same local encoder blocks as MAT-DEC and decentralized off-policy actors. Deeper layouts narrow both actor streams and encoder FF branches to retain their processing balance. Action-head hidden widths compensate for the narrower streams to preserve comparable non-attention head budgets across depths.
+MAPPO uses the same local encoder blocks as MAT-DEC and decentralized off-policy actors. The standard FF widths in this table also apply to MAT-IND, Original MAT and recurrent MAT. The following table specifies the exceptions for feed-forward MAT-QCX and the private critics of the shared presets.
 
 MAT-IND, MAT-DEC, MAPPO and independent SAC/TD3/DDPG actors share a generic per-agent [residual MLP](../../swarmbots/learn/nn_components/residual_mlp.py) head. It computes `x = x + Linear2(GELU(Linear1(LayerNorm(x))))`, with a constant D-wide residual stream and a `D -> H -> D` branch, then a final LayerNorm and the action distribution/readout. There is no activation after the residual addition and no separate context or encoder-memory branch. At `5M-2L`, one `256 -> 512 -> 256` block plus final normalization uses 263,936 parameters before the action distribution. Custom-width builders retain their explicit MLP layouts unless a `ResidualMLPConfig` is supplied.
 
-QCX retains the identical actor encoder and matches the non-attention head budget through its own configuration: a single action projection, a single projection of concatenated decoder/action context, a narrower decoder stream and separately declared FF width. Its causal context attention and cross-attention to full-width encoder features are additional capacity. Original MAT follows the same accounting with its native two-attention decoder. Local heads do not imitate these attention paths. All MLPs, input/output adapters, normalization and action readouts belong to the non-attention head budget; final action distributions cause small task-dependent count differences.
+### Shared encoders and feed-forward MAT-QCX
 
-At `5M-2L`, QCX projects encoder queries `256 -> 160`, actions `A -> 160`, and concatenated decoder/action context `320 -> 160`. Both attentions use four 40-wide heads. Memory-attention K/V inputs retain the full encoder width, `256 -> 160` inside attention. Its FF branch is `160 -> 392 -> 160`, followed by final decoder normalization and a `160 -> 256` actor projection with GELU. There is no separate memory MLP. IND and QCX have approximately 282K non-attention head/readout parameters on WallEasy; QCX adds 236,800 decoder-attention parameters. Complete actors are 2,012,488 and 2,248,720 parameters, respectively.
+In `mappo__shared`, `mat_ind__shared` and `mat_qcx__shared`, the policy, value and NOP losses update one public observation encoder. Its parameters count once toward the actor budget. The critic receives the encoder output in place of the local observation, together with the original public global and privileged inputs. The NOP model receives public features and recorded actions. The actor never reads critic features. In shared MAPPO, each robot's encoder processes only its own observation and public task variables. Cross-agent processing occurs in the private training branches.
 
-| Layout | Additional QCX decoder attention | Additional Original MAT decoder attention |
+The independent and shared versions of each method have identical actors under the same seed and construction settings. The private critic FF widths compensate for the wider input. At `5M-2L` on PO Wall Medium the shared versions add 288 main parameters per method, while the NOP input adapter uses 31,744 fewer parameters. Critic inputs, effective value depth and prediction features all change, so comparisons include more than the effect of additional encoder gradients.
+
+| Layout | Feed-forward MAT-QCX encoder FF widths | FF width in each QCX decoder block | Private critic FF width for all three shared presets |
+| --- | --- | ---: | ---: |
+| 2.5M | `[232,232]` | 256 | 504 |
+| 5M-2L | `[360,360]` | 400 | 702 |
+| 5M-3L | `[304,304]` | 432 | 608 |
+| 10M-3L | `[480,480]` | 592 | 852 |
+| 10M-4L | `[428,428]` | 616 | 760 |
+| 10M-5L | `[376,376]` | 632 | 684 |
+
+At `5M-2L`, the two-block MAT-QCX decoder projects encoder queries `256 → 160` and actions `A → 160`. Each block projects concatenated context `320 → 160`, performs causal context attention and cross-attention to the full 256-wide encoder memory, and applies a `160 → 400 → 160` FF branch. Both attentions have four heads of width 40. Final normalization and a `160 → 256` projection with GELU precede the action readouts. On PO Wall Medium the actor has 1,308,704 encoder parameters and 939,240 action-generation parameters, or 2,247,944 in total.
+
+| Layout | QCX attention per block | Original MAT decoder attention |
 | --- | ---: | ---: |
 | 2.5M | 144,384 | 132,096 |
 | 5M-2L | 236,800 | 206,080 |
@@ -58,15 +71,15 @@ At `5M-2L`, QCX projects encoder queries `256 -> 160`, actions `A -> 160`, and c
 | 10M-4L | 324,096 | 296,448 |
 | 10M-5L | 314,880 | 296,448 |
 
-These counts include attention Q/K/V/output projections and biases at the default settings. They are already included in actual actor/main totals, rather than added to those totals again. Parameter reports and diagrams identify this additional capacity explicitly. Nominal scale budgets describe the base architecture; autoregressive comparisons match encoders and non-attention heads, rather than total actor parameters.
+Counts include attention projections and biases. The inspector includes both blocks in decoder attention and in the actor total. At `5M-2L`, feed-forward MAT-QCX uses 473,600 decoder attention parameters, of which 236,800 are above the base budget. The narrower encoder accommodates the second block.
 
 ### Five-million encoder-depth comparison
 
-`5M-2L` and `5M-3L` use 256- and 212-wide actor features, respectively, with two and three actor encoder blocks and comparable one-block action-head budgets. All token-based actor families follow these widths and depths, including decentralized and off-policy actors. Critic depth also increases from two to three blocks; NOP and plain PPO's shared architecture retain their budget-specific layouts.
+`5M-2L` and `5M-3L` use 256- and 212-wide actor features, respectively, with two and three actor encoder blocks. All token-based actor families follow these widths and depths, including decentralized and off-policy actors. Critic depth also increases from two to three blocks; NOP and plain PPO's shared architecture retain their budget-specific layouts.
 
 ### Ten-million encoder-depth comparison
 
-The 10M actor and critic encoder depths are three, four and five blocks. Actor streams use widths 304, 264 and 240; critic streams use 440, 384 and 348. Attention and local actors use the same widths and encoder block counts within each layout. Action heads retain one block and comparable non-attention budgets. The NOP core retains three blocks at every depth. Base main counts and encoder processing ratios stay comparable as encoder widths and FF widths change together.
+The 10M actor and critic encoder depths are three, four and five blocks. Actor streams use widths 304, 264 and 240; critic streams use 440, 384 and 348. Attention and local actors use the same widths and encoder block counts within each layout. The NOP core retains three blocks at every depth. Base main counts and encoder processing ratios stay comparable as encoder widths and FF widths change together.
 
 ## Critic layouts
 
@@ -85,7 +98,7 @@ Pooled V/Q heads expose Deep Set message width, local updates, gates and normali
 
 ## Recurrence
 
-Fixed recurrent actors preserve the corresponding feed-forward observation encoder, action decoder and FF parameter shapes, then add memory, temporal adapters and normalization. Fixed TMASAC follows the same additive rule as recurrent MAT instead of moving FF capacity into two MLPs around memory. The custom-width TMASAC builder retains its configurable inter-module MLP structure.
+Recurrent MAT-IND and TMASAC add memory, temporal adapters and normalization to their feed-forward backbones. Fixed `mat_qcx__lstm` retains the standard MAT encoder and one decoder block. Comparing it with feed-forward MAT-QCX also changes the encoder FF widths and decoder depth. The custom-width TMASAC builder retains its configurable inter-module MLP structure.
 
 Recurrent MAT adds memory to both actor and critic encoders. Default recurrent TMASAC adds actor memory and conditions a feed-forward critic on detached actor state. Their memory placement and critic information paths therefore differ, even when the same recurrent cell family is selected.
 
@@ -132,7 +145,7 @@ For example, `policy_kwargs={"deepset_interaction_config": {"gated": True, "gate
 
 The common 10M NOP uses 256-dimensional latents and attention, with one 384-wide hidden layer in each transition FF MLP (`256 → 384 → 256`). The three residual attention/MLP blocks provide depth, while each MLP expands intermediate features. This retains the approximately 2M auxiliary budget. All three 10M encoder-depth choices use this same three-block NOP architecture; the policy encoder depth does not change NOP depth. The transition MLP depth is recorded as `num_feedforward_hidden_layers` in transition-model metadata and configured through `transition_model_num_feedforward_hidden_layers` in both NOP wrappers.
 
-Only the source adapter input depends on the policy encoder width. MAT/RMAT and MAPPO attach NOP to critic encoders; plain PPO attaches it to its shared feature encoder; off-policy defaults attach it to critic features. `use_nop=False` preserves main-policy dimensions. Explicit actor-plus-critic NOP creates two auxiliary models rather than shrinking each to fit one allowance. NOP widths remain independent of prediction-target and action dimensions, while input/output matrices account for task-dependent count differences.
+Only the source adapter input depends on the policy encoder width. Independent MAT, MAPPO and off-policy presets attach NOP to critic features. Shared MAPPO, shared MAT and plain PPO attach it to the shared encoder. `use_nop=False` preserves main-policy dimensions. Explicit actor-plus-critic NOP creates two auxiliary models rather than shrinking each to fit one allowance. NOP widths remain independent of prediction-target and action dimensions, while input/output matrices account for task-dependent count differences.
 
 ## Registry, counts and checkpoints
 
@@ -140,7 +153,7 @@ Only the source adapter input depends on the policy encoder width. MAT/RMAT and 
 
 Preset modifiers follow a double underscore, as in `mat_qcx__lstm` and `matd3__deepset_critic`. Training, recording, and inspection accept the same names.
 
-Checkpoints record resolved actor/critic configs and the layout version. Loading requires the current checkpoint format, task, distribution, NOP settings, architecture and observation layout.
+Checkpoints record resolved actor/critic configs and the layout version. Loading requires the current checkpoint format, task, distribution, NOP settings, architecture and observation layout. Resume earlier feed-forward MAT-QCX training runs on their original code revision. Initializing the full actor before the critic also changes the optimizer parameter order for custom widths.
 
 Generate current counts using the [inspector commands](README.md) or [architecture diagrams](diagrams/README.md). Observation/action dimensions and padded agent slots can affect actual counts, particularly for flattened PPO; the hidden layouts stay fixed across tasks.
 
@@ -159,7 +172,8 @@ The cleanest comparisons hold the learner, action distribution, NOP settings and
 | `mat_dec` / `mappo__deepset_critic` | Local actor structure and V readout | Attention versus Deep Set critic communication |
 | `tmasac` / `tmasac_dec`; `tmatd3` / `tmatd3_dec` | Critic, actor/head budgets and learner settings | Actor communication |
 | `tmasac_dec` / `masac__deepset_critic`; `tmatd3_dec` / `matd3__deepset_critic` | Local actor and private Q heads | Critic communication |
-| `mat_ind` / `mat_qcx` | Actor observation encoder, critic, distribution, non-attention head budget and learner settings | Autoregressive action generation with additional decoder attention |
+| `mat_ind` / `mat_qcx` | Encoder feature width and depth, critic, distribution and learner settings | Autoregressive conditioning, narrower encoder FF layers and additional attention capacity |
+| Each `__shared` preset / its independent counterpart | Actor architecture and initial weights, nominal main budget and learner settings | Shared representation, private critic inputs and FF widths, auxiliary gradient paths |
 | Ordinary / gated Deep Set presets | Backbone widths/depth, actor and private heads | Additional reception gates and their parameters |
 | NOP enabled / disabled within one variant | Complete main-policy architecture | Auxiliary objective and its encoder gradients |
 

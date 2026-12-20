@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 import math
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,11 @@ from swarmbots.learn.torch_device import as_device
 DEFAULT_TOTAL_REPLAY_CAPACITY = 1_000_000
 TrainMetric = float | torch.Tensor
 TrainStepResult = tuple[dict[str, TrainMetric], TrainMetric, TrainMetric]
+
+
+@dataclass
+class _ReplayMetrics:
+    report: Callable[[], dict[str, Any]] | None = None
 
 
 class OffPolicyAlgorithm(BaseAlgorithm):
@@ -157,6 +163,7 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         self._rollout_state: OffPolicyRolloutState | None = None
         self._replay_reset_pending = False
         self._pending_train_update: int | None = None
+        self._pending_replay_metrics: _ReplayMetrics | None = None
 
         self._validate_hyper_parameters()
         self._normalization = ReplayNormalization(env)
@@ -348,6 +355,7 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         actor_grad_norms: list[float] = []
         critic_grad_norms: list[float] = []
         pending_step_results: list[TrainStepResult] = []
+        replay_metrics = _ReplayMetrics()
         update_timings: list[float] = []
         update_cuda_events: list[tuple[torch.cuda.Event, torch.cuda.Event]] = []
         use_cuda_update_timing = self.train_device.type == "cuda"
@@ -357,7 +365,7 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         train_timer = PerformanceTimer().start()
 
         normalization = self._normalization.snapshot(device=self.train_device)
-        for _ in range(gradient_steps):
+        for step in range(gradient_steps):
             with sample_timer:
                 batch, nop_batch, reuse_critic_nop_latents = self._sample_training_batches()
                 if nop_batch is not None:
@@ -372,7 +380,7 @@ class OffPolicyAlgorithm(BaseAlgorithm):
                 update_start_event = torch.cuda.Event(enable_timing=True)
                 update_end_event = torch.cuda.Event(enable_timing=True)
                 update_start_event.record(torch.cuda.current_stream(self.train_device))
-            with update_timer, self._count_train_step():
+            with update_timer, self._count_train_step(replay_metrics if step == gradient_steps - 1 else None):
                 step_metrics, actor_grad_norm, critic_grad_norm = self._train_step(
                     batch,
                     nop_batch=nop_batch,
@@ -410,10 +418,13 @@ class OffPolicyAlgorithm(BaseAlgorithm):
                 "actor_grad_norm": compute_summary_statistics(actor_grad_norms, find_max=True, find_min=True),
                 "critic_grad_norm": compute_summary_statistics(critic_grad_norms, find_max=True, find_min=True),
             }
-            sampled_actions = batch.actions
-            if batch.agent_mask is not None:
-                sampled_actions = sampled_actions[batch.agent_mask]
-            metrics.update(self._compute_action_metrics(sampled_actions, prefix="replay"))
+            if replay_metrics.report is not None:
+                metrics.update(replay_metrics.report())
+            else:
+                sampled_actions = batch.actions
+                if batch.agent_mask is not None:
+                    sampled_actions = sampled_actions[batch.agent_mask]
+                metrics.update(self._compute_action_metrics(sampled_actions, prefix="replay"))
 
         return {
             **metrics,
@@ -427,15 +438,17 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         }
 
     @contextmanager
-    def _count_train_step(self) -> Iterator[None]:
+    def _count_train_step(self, replay_metrics: _ReplayMetrics | None = None) -> Iterator[None]:
         next_count = self.n_total_updates + 1
         self._pending_train_update = next_count
+        self._pending_replay_metrics = replay_metrics
         try:
             yield
             # Custom steps may signal completion only by returning successfully.
             self.n_total_updates = next_count
         finally:
             self._pending_train_update = None
+            self._pending_replay_metrics = None
 
     def _finish_update(self, *, update_targets: bool) -> None:
         if update_targets:

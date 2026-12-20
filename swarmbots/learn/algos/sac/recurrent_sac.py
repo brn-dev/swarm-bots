@@ -111,6 +111,7 @@ class RecurrentSAC(RecurrentOffPolicyMixin, SAC):
                 initial_state=actor_state,
                 state_output_indices=truncation_indices,
             )
+        self._capture_replay_metrics(learning_batch)
         current_actor_state = None
         if getattr(self.policy, "uses_actor_state_critic_input", False):
             current_actor_state = self.policy.actor_last_layer_state_critic_input(

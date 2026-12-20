@@ -1,4 +1,5 @@
 import abc
+from dataclasses import dataclass, field
 from enum import StrEnum
 from inspect import Parameter, signature
 from typing import Callable, Optional, Self, Any
@@ -7,6 +8,7 @@ import torch
 import torch.distributions as torchdist
 from torch import nn
 
+from swarmbots.learn.action_dists.entropy_utils import compute_entropy_metrics
 from swarmbots.learn.summary_statistics import HistogramConfig, compute_summary_statistics
 
 ActionNetInitialization = Callable[[nn.Linear], None]
@@ -15,6 +17,44 @@ ActionMetricsSplitterInput = ActionMetricsSplitter | list[ActionMetricsSplitter 
 
 AGENT_ACTIONS_DIM = -1
 BOUNDED_ACTION_HISTOGRAM = HistogramConfig(bins=11, low=-1.0, high=1.0)
+STD_HISTOGRAM_BINS = 11
+
+
+@dataclass(frozen=True)
+class ActionMetricInputs:
+    """Distribution statistics before sampling the next state or updating the policy."""
+
+    entropies: dict[str, torch.Tensor] = field(default_factory=dict)
+    histogram: HistogramConfig | int = BOUNDED_ACTION_HISTOGRAM
+    std: torch.Tensor | None = None
+    mask_std_by_agent: bool = False
+    shared_std: bool = False
+
+    @torch.no_grad()
+    def get_metrics(
+            self,
+            actions: torch.Tensor,
+            action_splitter: ActionMetricsSplitterInput = None,
+            *,
+            agent_mask: torch.Tensor | None = None,
+    ) -> dict[str, Any]:
+        splitter = resolve_action_metrics_splitter(action_splitter)
+        metrics = compute_action_metrics(actions, splitter, histogram=self.histogram)
+        for name, entropy in self.entropies.items():
+            metrics.update(compute_entropy_metrics(
+                entropy, agent_mask=agent_mask, action_splitter=splitter, name=name,
+            ))
+        if self.std is not None:
+            values = self.std[agent_mask] if self.mask_std_by_agent and agent_mask is not None else self.std
+            if splitter is None or self.shared_std:
+                parts = {"std": values}
+            else:
+                parts = {f"std_{key}": part for key, part in splitter(values).items()}
+            for name, part in parts.items():
+                metrics[name] = compute_summary_statistics(
+                    part, find_min=True, find_max=True, make_histogram=STD_HISTOGRAM_BINS,
+                )
+        return metrics
 
 
 class ActionGradientEstimator(StrEnum):
@@ -135,7 +175,9 @@ class ActionDist(nn.Module, abc.ABC):
             ),
         }
 
-    @abc.abstractmethod
+    def metric_inputs(self) -> ActionMetricInputs:
+        raise NotImplementedError
+
     def get_metrics(
             self,
             actions: torch.Tensor,
@@ -143,7 +185,7 @@ class ActionDist(nn.Module, abc.ABC):
             *,
             agent_mask: torch.Tensor | None = None,
     ) -> dict[str, Any]:
-        raise NotImplementedError
+        return self.metric_inputs().get_metrics(actions, action_splitter, agent_mask=agent_mask)
 
     def get_actions(
             self,

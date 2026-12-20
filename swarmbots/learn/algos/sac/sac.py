@@ -4,8 +4,9 @@ from typing import Any
 import torch
 from loguru import logger
 
-from swarmbots.learn.action_dists.action_dist import ActionMetricsSplitterInput
+from swarmbots.learn.action_dists.action_dist import ActionMetricInputs, ActionMetricsSplitterInput
 from swarmbots.learn.action_dists.action_sampling import (
+    expand_action_samples,
     validate_action_sampling,
 )
 from swarmbots.learn.algos.base_algorithm import (
@@ -23,6 +24,7 @@ from swarmbots.learn.env_wrappers.learn_wrappers.base_learn_env_wrapper import B
 from swarmbots.learn.gsde_reset import (
     GSDEResetMode,
 )
+from swarmbots.learn.masking import build_valid_mask
 from swarmbots.learn.metrics_list import materialize_scalar_metrics
 from swarmbots.learn.optimizers import make_adam, validate_adam_state
 
@@ -133,14 +135,48 @@ class SAC(OffPolicyAlgorithm):
         }
 
     def _compute_action_metrics(self, actions: torch.Tensor, *, prefix: str) -> dict[str, Any]:
+        return self._distribution_metrics(actions, prefix, self.policy.action_dist_metrics_agent_mask)
+
+    def _distribution_metrics(
+        self, actions: torch.Tensor, prefix: str, agent_mask: torch.Tensor | None,
+        inputs: tuple[ActionMetricInputs, ...] | None = None,
+    ) -> dict[str, Any]:
         return materialize_scalar_metrics({
             f"{prefix}_{name}": value
             for name, value in self.policy.action_dist.get_metrics(
                 actions,
                 action_splitter=self.metrics_action_splitters,
-                agent_mask=self.policy.action_dist_metrics_agent_mask,
+                agent_mask=agent_mask,
+                **({} if inputs is None else {"inputs": inputs}),
             ).items()
         })
+
+    def _capture_replay_metrics(
+        self, batch: OffPolicyReplayBatch | OffPolicyReplayEpisodeSegmentBatch,
+    ) -> None:
+        if self._pending_replay_metrics is None:
+            return
+        # Bootstrap replaces the actor distribution. Defer indexing, histograms and host reads until after updates.
+        inputs = self.policy.action_dist.snapshot_metric_inputs()
+        actions, agent_mask = batch.actions, batch.agent_mask
+        time_mask = batch.train_mask if isinstance(batch, OffPolicyReplayEpisodeSegmentBatch) else None
+
+        def report() -> dict[str, Any]:
+            mask = build_valid_mask(
+                base_shape=tuple(actions.shape[:-1]), device=actions.device, agent_mask=agent_mask, time_mask=time_mask,
+            )
+            # Each origin has one stored action, even with multiple actor draws.
+            stored = actions if mask is None else actions[mask]
+            if self.actor_action_samples > 1:
+                mask = expand_action_samples(mask, self.actor_action_samples)
+            return self._distribution_metrics(stored, "replay", mask, inputs)
+
+        if inputs is None:
+            # Legacy custom metrics must read their origin state before bootstrap.
+            metrics = report()
+            self._pending_replay_metrics.report = lambda: metrics
+        else:
+            self._pending_replay_metrics.report = report
 
     def _train_step(
         self,
@@ -169,6 +205,7 @@ class SAC(OffPolicyAlgorithm):
                 previous_actions=batch.previous_actions,
                 deterministic=False,
             )
+        self._capture_replay_metrics(batch)
         log_prob_pi_mean = self._mean_agent_log_probs(log_prob_pi, batch.agent_mask)
         ent_coef, ent_coef_loss = self._update_entropy_coefficient(
             log_prob_mean=self._mean_action_samples(log_prob_pi_mean, self.actor_action_samples),

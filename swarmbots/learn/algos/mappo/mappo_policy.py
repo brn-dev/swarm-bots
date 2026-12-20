@@ -13,7 +13,7 @@ from swarmbots.learn.action_dists.bernoulli_action_dist import BernoulliConfig
 from swarmbots.learn.algos.mappo.mappo_actor import MAPPOActor, MAPPOActorConfig
 from swarmbots.learn.algos.mappo.mappo_encoder import MAPPOEncoder
 from swarmbots.learn.algos.mat.deep_set_encoder import DeepSetEncoder
-from swarmbots.learn.algos.mat.independent_encoders import encode_critic_observations, make_value_head
+from swarmbots.learn.algos.mat.independent_encoders import evaluate_token_critic, make_value_head
 from swarmbots.learn.algos.mat.mat_encoder import MATEncoder, MATEncoderConfig
 from swarmbots.learn.algos.mat_qc_base_policy import MATCriticConfig
 from swarmbots.learn.algos.ppo.ppo_policy import PPOPolicy
@@ -36,6 +36,7 @@ class MAPPOPolicyConfig:
     compile_modules: bool = False
     compile_mode: str = "default"
     action_net_init_gain: float = 0.01
+    shared_encoder: bool = False
 
 
 class MAPPOPolicy(PPOPolicy):
@@ -46,6 +47,9 @@ class MAPPOPolicy(PPOPolicy):
             config: MAPPOPolicyConfig = MAPPOPolicyConfig(),
     ) -> None:
         BasePolicy.__init__(self)
+        actor_encoder_config = config.actor_encoder_config
+        if config.shared_encoder and actor_encoder_config is not None and actor_encoder_config.use_agent_attention:
+            raise ValueError("Shared MAPPO requires a per-agent actor encoder without agent attention.")
         self.config = config
 
         self.n_agents = env.n_agents
@@ -56,16 +60,16 @@ class MAPPOPolicy(PPOPolicy):
         self.latent_pi_dim = config.actor_config.latent_pi_dim
         self.local_latent_dim = (
             config.actor_config.latent_dim
-            if config.actor_encoder_config is None else config.actor_encoder_config.d_model
+            if actor_encoder_config is None else actor_encoder_config.d_model
         )
         self.critic_encoder_config = replace(config.critic_encoder_config, use_agent_attention=False)
         self.critic_latent_dim = self.critic_encoder_config.d_model
-        self.nop_latent_dim = self.critic_latent_dim
-        self.nop_latent_source = "critic_encoder"
+        self.nop_latent_dim = self.local_latent_dim if config.shared_encoder else self.critic_latent_dim
+        self.nop_latent_source = "shared_encoder" if config.shared_encoder else "critic_encoder"
         self.actor_encoder = MATEncoder(
-            config=config.actor_encoder_config, max_agents=env.n_agents,
+            config=actor_encoder_config, max_agents=env.n_agents,
             local_obs_dim=env.local_obs_dim, global_obs_dim=env.global_obs_dim,
-        ) if config.actor_encoder_config is not None else MAPPOEncoder(
+        ) if actor_encoder_config is not None else MAPPOEncoder(
             n_agents=env.n_agents,
             local_obs_dim=env.local_obs_dim,
             global_obs_dim=env.global_obs_dim,
@@ -83,11 +87,12 @@ class MAPPOPolicy(PPOPolicy):
             action_net_initialization=make_init_linear_orthogonal(config.action_net_init_gain),
         )
 
+        critic_input_dim = self.local_latent_dim if config.shared_encoder else env.local_obs_dim
         self.critic_encoder = DeepSetEncoder(
             config=self.critic_encoder_config,
             interaction_config=config.critic_interaction_config,
             max_agents=env.n_agents,
-            local_obs_dim=env.local_obs_dim + env.hidden_local_vars_dim,
+            local_obs_dim=critic_input_dim + env.hidden_local_vars_dim,
             global_obs_dim=env.global_obs_dim + env.hidden_global_vars_dim,
         )
         self.critic = make_value_head(
@@ -98,6 +103,7 @@ class MAPPOPolicy(PPOPolicy):
     def get_hyper_parameters(self) -> dict[str, Any]:
         return {
             "mappo_policy_config": {
+                "shared_encoder": self.config.shared_encoder,
                 "actor_config": serialize_dataclass(self.config.actor_config),
                 "actor_encoder_config": (
                     None if self.config.actor_encoder_config is None else serialize_dataclass(self.config.actor_encoder_config)
@@ -125,10 +131,12 @@ class MAPPOPolicy(PPOPolicy):
         hidden_local_vars: torch.Tensor | None, hidden_global_vars: torch.Tensor | None,
         agent_mask: torch.Tensor | None, *, actor_latents: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        critic_latents = encode_critic_observations(
-            self.critic_encoder, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+        if self.config.shared_encoder and actor_latents is None:
+            actor_latents = self._encode_actor_observations(local_obs, global_obs, agent_mask)
+        return evaluate_token_critic(
+            self.critic_encoder, self.critic, local_obs, global_obs, hidden_local_vars, hidden_global_vars, agent_mask,
+            shared_latents=actor_latents if self.config.shared_encoder else None,
         )
-        return self.critic(critic_latents, agent_mask=agent_mask), critic_latents
 
     def get_grad_norms(self) -> dict[str, float]:
         return {

@@ -239,17 +239,17 @@ def test_explicit_ppo_sampler_controls_minibatches_with_a_rollout_override() -> 
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("variant", ["ppo", "mat_qcx", "mat_ind__lstm"])
-@pytest.mark.parametrize("gamma", [None, 0.97])
-def test_on_policy_reward_normalization_uses_learner_discount(variant: str, gamma: float | None) -> None:
-    options: dict[str, Any] = {"use_popart": False}
+@pytest.mark.parametrize("variant", ["ppo", "mat_qcx", "mat_ind__lstm", "tmasac", "tmatd3"])
+@pytest.mark.parametrize("gamma", [None, 0.995])
+def test_reward_normalization_uses_learner_discount(variant: str, gamma: float | None) -> None:
+    options: dict[str, Any] = {"batch_size": 2} if variant in OFF_POLICY_VARIANTS else {"use_popart": False}
     if gamma is not None:
         options["gamma"] = gamma
     algorithm = make_training(
         "SwarmBots-WallEasy-v0", variant, **_training_kwargs(), use_nop=False, algorithm_kwargs=options,
     )
     try:
-        expected_gamma = 0.995 if gamma is None else gamma
+        expected_gamma = 0.99 if gamma is None else gamma
         assert algorithm.gamma == expected_gamma
         wrapper = algorithm.env
         reward_gammas = []
@@ -275,7 +275,7 @@ def test_off_policy_presets_share_common_training_defaults(
         "learning_rate": 5e-5, "learning_rate_warmup_updates": 500, "learning_rate_warmup_start_factor": 0.01,
         "buffer_capacity_per_env": 1000, "learning_starts": 96 * 256 if "learning_steps" in config else 10_000,
         "rollout_steps_per_iteration": 256,
-        "replay_exposure": 8.0, "gamma": 0.995, "tau": 0.005, "max_grad_norm": 2.0,
+        "replay_exposure": 8.0, "gamma": 0.99, "tau": 0.005, "max_grad_norm": 2.0,
     }
     learning_positions = config["batch_size"] * config.get("learning_steps", 1)
     assert learning_positions == 1024
@@ -539,6 +539,9 @@ def test_variants_expose_only_canonical_architectures_and_ablations() -> None:
         "tmatd3_dec",
         "ppo",
         "mappo__deepset_critic",
+        "mappo__shared",
+        "mat_ind__shared",
+        "mat_qcx__shared",
         "mat_orig",
         "mat_ind",
         "mat_qcx",
@@ -555,6 +558,9 @@ def test_variants_expose_only_canonical_architectures_and_ablations() -> None:
     assert set(list_variants()) == {
         "ppo",
         "mappo__deepset_critic",
+        "mappo__shared",
+        "mat_ind__shared",
+        "mat_qcx__shared",
         "mat_orig",
         "mat_ind",
         "mat_dec",

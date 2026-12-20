@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "swarmbots"
-version = "0.1.0a4"
+version = "0.1.0a5"
 description = "A GPU-vectorized multi-agent benchmark for self-assembling modular robots."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -67,10 +67,10 @@ swarmbots-plot-logs = "swarmbots.tools.plot_logs:main"
 swarmbots-plot-experiments = "swarmbots.tools.plot_experiment_results:main"
 
 [project.urls]
-Homepage = "https://github.com/brn-dev/swarm-bots"
-Documentation = "https://github.com/brn-dev/swarm-bots/tree/main/docs"
-Issues = "https://github.com/brn-dev/swarm-bots/issues"
-Repository = "https://github.com/brn-dev/swarm-bots.git"
+Homepage = "https://brn-dev.github.io/swarmbots/"
+Documentation = "https://github.com/brn-dev/swarmbots/tree/main/docs"
+Issues = "https://github.com/brn-dev/swarmbots/issues"
+Repository = "https://github.com/brn-dev/swarmbots.git"
 
 [tool.setuptools.packages.find]
 include = ["swarmbots*"]

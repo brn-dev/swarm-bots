@@ -406,7 +406,8 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
         runtime_metadata: None = None,
     ) -> None:
         super().__init__(scenario=scenario, bindings=bindings, runtime_metadata=runtime_metadata)
-        hidden_global_dim = int(scenario.get_single_observation_space()["hidden_global_vars"].shape[0])
+        observation_space = scenario.get_single_observation_space()
+        hidden_global_dim = int(observation_space["hidden_global_vars"].shape[0])
         total_thresholds = scenario.total_thresholds
         self.hidden_global_vars = torch.zeros((bindings.num_envs, hidden_global_dim), device=bindings.device, dtype=torch.float32)
         self.wall_y = torch.zeros((bindings.num_envs,), device=bindings.device, dtype=torch.float32)
@@ -437,7 +438,7 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
             device=bindings.device,
             dtype=torch.bool,
         )
-        self._hidden_local_obs = torch.zeros_like(self.passed_thresholds_mask, dtype=torch.float32)
+        self._hidden_local_obs = self.wall_y.new_empty((bindings.num_envs, *observation_space["hidden_local_vars"].shape))
         self.progress = torch.zeros((bindings.num_envs,), device=bindings.device, dtype=torch.float32)
         self.forward_progress_unit_y = torch.zeros(
             (bindings.num_envs, scenario.swarm.num_units),
@@ -480,6 +481,9 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
 
     @property
     def hidden_local_obs(self) -> torch.Tensor:
+        self._hidden_local_obs[..., :self._num_wall_thresholds].copy_(self.passed_thresholds_mask)
+        if self.scenario.wall_climb_reward_weight != 0.0:
+            self._hidden_local_obs[..., -1].copy_(self.wall_climb_done_mask)
         return self._hidden_local_obs
 
     @property
@@ -563,7 +567,6 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
             )
         self.next_threshold_for_unit[world_idx] = total_passed
         self.passed_thresholds_mask[world_idx] = self._threshold_index_torch.view(1, 1, -1) < total_passed.unsqueeze(-1)
-        self._hidden_local_obs[world_idx] = self.passed_thresholds_mask[world_idx].to(dtype=torch.float32)
 
     def build_cpu_reset_specs(self, *, reset_batch: WallResetBatch) -> list[WallResetSpec]:
         common_specs = self._build_common_reset_specs(common_reset_batch=reset_batch.common)
@@ -632,7 +635,6 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
             device=self.bindings.device,
             dtype=self.passed_thresholds_mask.dtype,
         )
-        self._hidden_local_obs[world_idx] = self.passed_thresholds_mask[world_idx].to(dtype=torch.float32)
         mjw_forward(self.bindings)
 
     def compute_step_rewards(self, *, stable_mask: torch.Tensor) -> MJWStepResult:
@@ -711,7 +713,6 @@ class WallMJWScenarioRuntime(BaseMJWScenarioRuntime):
             copy_masked_rows_(self.wall_climb_done_mask, wall_climb_done_mask, stable_mask)
         copy_masked_rows_(self.next_threshold_for_unit, latched_thresholds, stable_mask)
         copy_masked_rows_(self.passed_thresholds_mask, passed_thresholds_mask, stable_mask)
-        copy_masked_rows_(self._hidden_local_obs, self.passed_thresholds_mask.to(dtype=torch.float32), stable_mask)
         success_terminations = self._compute_wall_success_terminations(unit_y=unit_y, stable_mask=stable_mask)
         wall_success_reward = success_terminations.to(dtype=progress_reward.dtype) * (
             float(self.scenario.wall_success_reward) * float(self.scenario.progress_reward_weight)
