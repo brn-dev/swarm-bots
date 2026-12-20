@@ -9,7 +9,7 @@ function setupDemo(selectSize) {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const tasks = {
     wall: { title: "PO Wall", model: "TMASAC", sizes: [2, 4, 5, 6, 8, 10], variants: ["", "-b", "-c"] },
-    opening: { title: "Find opening", model: "TMASAC + sLSTM", sizes: [2, 4, 6, 8, 10], variants: ["", "-b"] },
+    opening: { title: "FindOpening", model: "TMASAC + sLSTM", sizes: [2, 4, 6, 8, 10], variants: ["", "-b"] },
   };
   let task = "wall";
   let units = 10;
@@ -29,7 +29,7 @@ function setupDemo(selectSize) {
     byId("episode").textContent = title + " · " + model + " · " + steps + " training steps";
     examples.hidden = total === 1;
     byId("number").textContent = (index + 1) + " / " + total;
-    video.setAttribute("aria-label", title + ", " + units + " modules, example " + (index + 1));
+    video.setAttribute("aria-label", title + ", " + units + " robots, example " + (index + 1));
     if (video.getAttribute("src") !== filename + ".mp4") {
       byId("failure").hidden = true;
       video.poster = filename + ".webp";
@@ -108,7 +108,7 @@ function setupChart() {
   function select(index) {
     selected = index;
     const sample = samples[index];
-    byId("size").textContent = sample.units + " modules";
+    byId("size").textContent = sample.units + " robots";
     byId("wall-rate").textContent = sample.wall + "%";
     byId("opening-rate").textContent = sample.opening + "%";
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
@@ -119,8 +119,8 @@ function setupChart() {
 
   samples.forEach(({units, wall, opening, trained}, index) => {
     const button = document.createElement("button");
-    const description = units + " modules" + (trained ? " (training size)" : "");
-    button.setAttribute("aria-label", description + ", PO Wall " + wall + "%, Find opening " + opening + "%");
+    const description = units + " robots" + (trained ? " (training size)" : "");
+    button.setAttribute("aria-label", description + ", PO Wall " + wall + "%, FindOpening " + opening + "%");
     button.addEventListener("pointerenter", event => {
       if (event.pointerType === "mouse") select(index);
     });
@@ -191,9 +191,9 @@ async function setupPairs() {
   function show(size) {
     const records = tasks.map(task => study.transfer[task].points.find(point => point.units === size));
     const rows = [
-      ["Deterministic success", p => p.deterministic.success_rate],
-      ["Stochastic success", p => p.stochastic.success_rate],
-      ["Only one mode succeeded", p => (p.paired.deterministic_only + p.paired.stochastic_only) / total],
+      ["Success rate, deterministic", p => p.deterministic.success_rate],
+      ["Success rate, stochastic", p => p.stochastic.success_rate],
+      ["Success in only one mode", p => (p.paired.deterministic_only + p.paired.stochastic_only) / total],
     ];
     byId("pair-size").textContent = size + " robots";
     byId("paired-scores").replaceChildren(...rows.map(([label, rate]) => {
@@ -216,8 +216,8 @@ async function setupPairs() {
     button.addEventListener("click", () => show(size));
     buttons.append(button);
   }
-  byId("matched").textContent = "Each task and swarm size had " + total.toLocaleString("en-US") +
-    " pairs. All three policies ran in both modes from the same " + study.episodes_per_seed + " starts.";
+  byId("matched").textContent = "For each task and swarm size, the evaluation comprised " + total.toLocaleString("en-US") +
+    " paired trials. All three policies used the same " + study.episodes_per_seed + " initial conditions in both modes.";
   show(10);
   byId("pairs").hidden = false;
 }

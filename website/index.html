@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SwarmBots — Self-assembling robots for multi-agent reinforcement learning</title>
-  <meta name="description" content="SwarmBots is an open-source benchmark for multi-agent reinforcement learning. Simulations and experiments show how policies trained with four or five robots perform with two to ten.">
+  <meta name="description" content="SwarmBots is an open-source benchmark for multi-agent reinforcement learning with simulated modular robots. Two studies examine generalization across swarm sizes.">
   <link rel="canonical" href="https://brn-dev.github.io/swarmbots/">
   <meta property="og:image" content="https://brn-dev.github.io/swarmbots/media/wall-10.webp">
   <link rel="icon" href="swarmbots.svg" type="image/svg+xml">
@@ -42,10 +42,10 @@
         <div class="intro">
           <p class="label">Multi-agent reinforcement learning</p>
           <h1 id="title">SwarmBots</h1>
-          <p class="lead">SwarmBots is an open-source benchmark for simulated modular robots. A policy controls how the robots move and when they connect to each other or separate.</p>
+          <p class="lead">SwarmBots is an open-source benchmark for cooperative control of simulated modular robots. Policies determine how the robots move and when they connect or disconnect.</p>
           <div class="actions">
-            <a class="primary" href="#start">Get started <svg><use href="#down"/></svg></a>
-            <a href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf">Read the thesis <svg><use href="#external"/></svg></a>
+            <a class="primary" href="#start">Installation <svg><use href="#down"/></svg></a>
+            <a href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf">Master’s thesis <svg><use href="#external"/></svg></a>
           </div>
         </div>
         <figure id="demo" aria-label="Selected simulations">
@@ -53,9 +53,9 @@
             <div class="toolbar" hidden>
               <div id="tasks" role="group" aria-label="Simulation task">
                 <button data-task="wall" aria-pressed="true">Wall traversal</button>
-                <button data-task="opening" aria-pressed="false">Find opening</button>
+                <button data-task="opening" aria-pressed="false">FindOpening</button>
               </div>
-              <div class="counts"><span>Modules</span><div id="counts" role="group" aria-label="Number of modules"></div></div>
+              <div class="counts"><span>Robots</span><div id="counts" role="group" aria-label="Number of robots"></div></div>
             </div>
             <div class="screen">
               <video controls playsinline loop muted preload="metadata" width="1280" height="720"
@@ -78,35 +78,35 @@
       <div class="wrap">
         <div class="pair">
           <div>
-            <p class="label">Zero-shot generalization</p>
-            <h2>Changing the swarm size</h2>
-            <p>The policies in the 2026 master’s thesis were trained with four or five robots. The same policies then controlled groups of two to ten robots in new starting configurations, without further training.</p>
-            <p>Every robot had to cross the wall or get through the opening. Mean success stayed above 90% on both tasks for every size from two to eight modules. With ten, it fell to 74.84% on PO Wall and 86.78% on Find opening.</p>
+            <p class="label">Master’s thesis · 2026</p>
+            <h2>Zero-shot generalization</h2>
+            <p>Policies trained with four or five robots were evaluated on swarms of two to ten robots without further training. The evaluation used a separate set of initial configurations.</p>
+            <p>Success required every robot to cross the wall in PO Wall or pass through the gap in FindOpening. Mean success rates exceeded 90% on both tasks for swarm sizes of two to eight robots. With ten robots, the rates were 74.84% for PO Wall and 86.78% for FindOpening.</p>
             <a class="textlink" href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf#page=63">Thesis, section 5.3 <svg><use href="#external"/></svg></a>
           </div>
           <figure id="plot" aria-label="Thesis results by swarm size" hidden>
-            <div class="plot-title"><h3>Success by swarm size</h3><span><i></i>Training sizes</span></div>
+            <div class="plot-title"><h3>Success rate by swarm size</h3><span><i></i>Training sizes</span></div>
             <div id="chart"></div>
             <div id="readout">
               <strong id="size"></strong>
               <span class="wall">PO Wall <b id="wall-rate"></b></span>
-              <span class="opening">Find opening <b id="opening-rate"></b></span>
+              <span class="opening">FindOpening <b id="opening-rate"></b></span>
             </div>
           </figure>
         </div>
         <details id="protocol">
-          <summary>Evaluation protocol and full data</summary>
+          <summary>Evaluation protocol and success rates</summary>
           <div class="pair">
             <div>
-              <h3>Held-out starting assemblies</h3>
-              <p>The thesis evaluated 15 final checkpoints after 100 million training steps each. Each checkpoint ran 512 deterministic episodes at each of nine sizes, for 69,120 episodes in total. A separate set of 50 seeds determined the initial connections between robots.</p>
-              <p>In PO Wall, the policy has no direct observation of the wall’s location. The experiment used five feedforward TMASAC checkpoints for PO Wall and ten TMASAC checkpoints with sLSTM memory for Find opening. Values show the mean and population standard deviation across checkpoints.</p>
-              <p>The videos illustrate individual episodes. The five-module wall example uses a separate 150M-step checkpoint.</p>
+              <h3>Initial configurations and checkpoints</h3>
+              <p>The study used 15 final checkpoints from policies trained for 100 million steps. Each checkpoint was evaluated in 512 episodes with deterministic actions at each of nine swarm sizes, for a total of 69,120 episodes. The initial connections between robots were generated from 50 seeds excluded from training.</p>
+              <p>The PO Wall evaluation used five feedforward TMASAC checkpoints. In this task, the policy receives no direct observation of the wall’s position. The FindOpening evaluation used ten TMASAC checkpoints with sLSTM memory. The table reports the mean and population standard deviation of success rates across checkpoints.</p>
+              <p>The videos depict individual episodes. The five-robot wall demonstration uses a separate checkpoint trained for 150 million steps.</p>
               <a class="textlink" href="https://dominikbaron.eu/thesis/MSc%20Thesis.pdf#page=64">Dominik Baron, MSc thesis · Table 5.2 <svg><use href="#external"/></svg></a>
             </div>
             <table>
               <caption>Success rate (%) · mean ± standard deviation</caption>
-              <thead><tr><th scope="col">Modules</th><th scope="col">PO Wall</th><th scope="col">Find opening</th></tr></thead>
+              <thead><tr><th scope="col">Robots</th><th scope="col">PO Wall</th><th scope="col">FindOpening</th></tr></thead>
               <tbody>
                 <tr><th scope="row">2</th><td>99.84 ± 0.23</td><td>90.72 ± 3.09</td></tr>
                 <tr><th scope="row">3</th><td>95.62 ± 3.50</td><td>96.31 ± 1.26</td></tr>
@@ -127,9 +127,9 @@
       <div class="wrap pair">
         <div>
           <p class="label">Follow-up study · December 2026</p>
-          <h2>Action sampling</h2>
-          <p>This experiment reused six TMASAC policies with sLSTM memory from the mini benchmark, three per task. From each start, the same policy ran once with deterministic actions and once with sampled actions.</p>
-          <p>With ten robots on Find opening, the success rate was 89.39% with deterministic actions and 92.71% with sampled actions. Across the three policies, sampling produced 0, 7 and 44 more successes out of 512 starts each.</p>
+          <h2>Action selection</h2>
+          <p>The follow-up study compared deterministic and stochastic actions for six TMASAC policies with sLSTM memory from the mini benchmark, three per task. Each pair of episodes used the same policy and initial configuration.</p>
+          <p>On FindOpening with ten robots, mean success was 89.39% with deterministic actions and 92.71% with sampled actions. Across 512 pairs per policy, the net differences in successful episodes (sampled minus deterministic) were 0, +7 and +44 for training seeds 42, 43 and 44, respectively.</p>
           <a class="textlink" href="https://brn-dev.github.io/swarmbots-results/#transfer">Results by training seed <svg><use href="#external"/></svg></a>
         </div>
         <div id="pairs" hidden>
@@ -139,7 +139,7 @@
           </div>
           <table aria-label="Paired results by task">
             <thead>
-              <tr><th scope="col" id="pair-size"></th><th scope="col">PO Wall</th><th scope="col">Find opening</th></tr>
+              <tr><th scope="col" id="pair-size"></th><th scope="col">PO Wall</th><th scope="col">FindOpening</th></tr>
             </thead>
             <tbody id="paired-scores" aria-live="polite"></tbody>
           </table>
@@ -148,12 +148,12 @@
       </div>
     </section>
     <section id="benchmark" class="wrap">
-      <p class="label">The benchmark</p>
+      <p class="label">Benchmark</p>
       <div class="heading">
         <h2>Example tasks</h2>
         <a class="textlink" href="https://github.com/brn-dev/swarmbots/blob/main/docs/scenarios.md">All 18 tasks <svg><use href="#external"/></svg></a>
       </div>
-      <p class="blurb">Each robot is a module with the same body and controls. In MuJoCo Warp, connected modules can support one another’s weight. The benchmark includes eight core tasks for comparing policies.</p>
+      <p class="blurb">All robots share the same body design and action space. MuJoCo Warp simulates the physical connections that allow robots to support one another’s weight. Eight of the 18 registered tasks form the core evaluation suite.</p>
       <div class="illustrations">
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
@@ -164,7 +164,7 @@
             <g transform="translate(161 34) rotate(23)"><use href="#robot"/></g>
           </svg>
           <h3>Walls and bridges</h3>
-          <p>Robots can use their connections to help each other over a wall. In the bridge task, every robot has to cross a narrow bridge and reach the platform on the other side.</p>
+          <p>Connected robots can support one another during wall traversal. In the bridge task, all robots must cross a narrow bridge and reach the destination platform.</p>
         </article>
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
@@ -175,8 +175,8 @@
             <g transform="translate(98 86) rotate(32)"><use href="#robot"/></g>
             <g transform="translate(262 22) rotate(24)"><use href="#robot"/></g>
           </svg>
-          <h3>Find opening</h3>
-          <p>The robots don’t know where the gap in the wall is. They have to find it during the episode and get the whole group through.</p>
+          <h3>FindOpening</h3>
+          <p>The policy receives no direct observation of the opening’s location. The swarm must locate the opening during the episode, and all robots must pass through it.</p>
         </article>
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
@@ -189,7 +189,7 @@
             <g transform="translate(81 56) rotate(39)"><use href="#robot"/></g>
           </svg>
           <h3>Payload transport</h3>
-          <p>In one task, the robots push an object to a target. In others, they move the same object to three targets in order or deliver several objects to their assigned goals.</p>
+          <p>The swarm pushes a payload to a target. Other variants require delivery of one payload to three successive targets or several payloads to their assigned targets.</p>
         </article>
       </div>
       <svg class="icons" aria-hidden="true">
@@ -204,9 +204,9 @@
     <section id="start">
       <div class="wrap pair">
         <div>
-          <p class="label">Get started</p>
-          <h2>Run a simulation</h2>
-          <p>Use Python 3.11 or newer and <a href="https://docs.astral.sh/uv/">uv</a>. These commands run a short simulation on the CPU and print a JSON summary. For training and large evaluations, we recommend an NVIDIA GPU with CUDA.</p>
+          <p class="label">Installation</p>
+          <h2>CPU simulation example</h2>
+          <p>The commands use Python 3.11 or newer and <a href="https://docs.astral.sh/uv/">uv</a> to run a short CPU simulation and print a JSON summary. An NVIDIA GPU with CUDA is recommended for training and large-scale evaluations.</p>
           <div class="actions">
             <a href="https://github.com/brn-dev/swarmbots/tree/main/docs">Documentation <svg><use href="#external"/></svg></a>
             <a href="https://github.com/brn-dev/swarmbots/blob/main/docs/gpu_setup.md">GPU setup <svg><use href="#external"/></svg></a>

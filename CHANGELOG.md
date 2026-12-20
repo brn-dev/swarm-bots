@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) shows simulation videos, a project timeline and two zero-shot generalization studies, including a [comparison of deterministic and sampled actions](https://brn-dev.github.io/swarmbots-results/#transfer).
+- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) presents simulation videos, a project timeline and two studies of zero-shot generalization. The [action selection study](https://brn-dev.github.io/swarmbots-results/#transfer) reports success rates by swarm size and training seed and compares paired outcomes for deterministic and stochastic actions.
 
 ## 0.1.0a4 - 2026-12-09
 
