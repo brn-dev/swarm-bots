@@ -95,8 +95,14 @@ h3,h4 {font-size:22px; letter-spacing:-.035em}
 video {display:block; width:100%; height:auto; aspect-ratio:16/9}
 #failure {position:absolute; inset:0; color:white; background:#182e38; display:grid; place-content:center; text-align:center}
 #failure a {color:white}
-figcaption {padding:8px 2px 0; gap:10px; min-height:44px; font-size:13px; color:var(--text); font-weight:500}
+figcaption {padding:8px 2px 0; gap:3px 10px; min-height:44px; font-size:13px; color:var(--text); font-weight:500; flex-wrap:wrap}
 figcaption span {background:var(--paper)}
+figcaption > span {flex:1 1 330px; container-type:inline-size}
+.training-sizes {display:block; white-space:nowrap}
+@container (min-width:510px) {
+  .training-sizes {display:inline}
+  .training-sizes::before {content:"· "}
+}
 #examples {gap:4px; white-space:nowrap; margin-left:auto}
 #examples button {display:grid; place-items:center; width:32px; height:32px; font-size:16px; border-radius:5px}
 .tint {background:var(--soft); border-block:1px solid var(--line)}
@@ -253,7 +259,7 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
   .counts {justify-content:space-between; padding:7px 12px}
   #counts {gap:2px}
   #counts button {width:clamp(28px,9vw,38px); height:34px}
-  figcaption {font-size:11px; gap:3px; padding-inline:0; flex-wrap:wrap}
+  figcaption {font-size:11px; gap:3px; padding-inline:0}
   #examples {gap:0}
   #examples button {width:28px}
   #plot {padding:16px 12px}
