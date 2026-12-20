@@ -157,43 +157,61 @@
       <div class="illustrations">
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
-            <path class="ground" d="M0 106h152V54h17v52h151"/><path class="motion" d="M104 49Q163-14 228 57m-1-14 1 14-14-1"/>
-            <g transform="translate(85 89) rotate(-35)"><use href="#robot"/></g>
-            <path d="m95 82 20-16m18-15 17-11"/>
-            <g transform="translate(124 58) rotate(-35)"><use href="#robot"/></g>
-            <g transform="translate(161 34) rotate(23)"><use href="#robot"/></g>
+            <path class="ground" d="M0 112h159V70h21v42h140"/>
+            <g transform="translate(64 87) rotate(23)">
+              <use href="#robot"/>
+              <use href="#robot" transform="translate(47.5 -38.6) scale(1 -1)"/>
+              <use href="#robot" x="75.5" y="-77.6"/>
+            </g>
+            <path class="motion" d="M181 18Q240 10 260 77"/>
           </svg>
           <h3>Walls and bridges</h3>
           <p>Connected robots can support one another during wall traversal. In the bridge task, all robots must cross a narrow bridge and reach the destination platform.</p>
         </article>
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
-            <path class="ground" d="M0 50h178v12H0m320 0h-71V50h71"/>
-            <path class="motion" d="M113 94h57q43 0 43-42V11m-10 10 10-10 10 10"/>
-            <g transform="translate(54 94) rotate(-10)"><use href="#robot"/></g>
-            <path d="m66 92 20-4"/>
-            <g transform="translate(98 86) rotate(32)"><use href="#robot"/></g>
-            <g transform="translate(262 22) rotate(24)"><use href="#robot"/></g>
+            <path class="ground" d="M0 39h145v21H0m320 0h-71V39h71"/>
+            <use href="#robot" transform="translate(46 92) rotate(39)"/>
+            <use href="#robot" transform="translate(107.3 92) rotate(219)"/>
+            <use href="#robot" transform="translate(217 43) rotate(-20)"/>
+            <path class="motion" d="M140 92Q168 92 168 61V11"/>
           </svg>
           <h3>FindOpening</h3>
           <p>The policy receives no direct observation of the opening’s location. The swarm must locate the opening during the episode, and all robots must pass through it.</p>
         </article>
         <article>
           <svg viewBox="0 0 320 124" aria-hidden="true">
-            <path class="ground" d="M0 106h320"/>
-            <path class="motion" d="M183 77h41m-10-10 10 10-10 10"/><circle class="target" cx="265" cy="78" r="28"/>
-            <circle class="payload" cx="146" cy="78" r="28"/>
-            <g transform="translate(50 89) rotate(17)"><use href="#robot"/></g>
-            <path d="m62 91 20-1m-21-9 13-16m14 4 5 9"/>
-            <g transform="translate(94 89) rotate(26)"><use href="#robot"/></g>
-            <g transform="translate(81 56) rotate(39)"><use href="#robot"/></g>
+            <use href="#robot" transform="translate(55 54) rotate(215.2)"/>
+            <use href="#robot" transform="translate(100 38) rotate(35.2)"/>
+            <use href="#robot" transform="translate(100 86) scale(1 -1) rotate(35.2)"/>
+            <rect class="payload" x="131.5" y="31" width="62" height="62" rx="2"/>
+            <path class="motion" d="M205 62h25"/>
+            <circle class="target" cx="277" cy="62" r="36"/>
           </svg>
           <h3>Payload transport</h3>
           <p>The swarm pushes a payload to a target. Other variants require delivery of one payload to three successive targets or several payloads to their assigned targets.</p>
         </article>
       </div>
       <svg class="icons" aria-hidden="true">
-        <defs><g id="robot"><circle r="12"/><path d="M-19 0h10M9 0h10M0-19v10M0 9v10"/></g></defs>
+        <defs>
+          <marker id="direction" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="18" refX="12" refY="9" orient="auto">
+            <path d="M4 2l8 7-8 7" fill="none" stroke="var(--copper)" stroke-width="2.5"/>
+          </marker>
+          <radialGradient id="shell" cx="32%" cy="28%" r="75%">
+            <stop stop-color="white"/>
+            <stop offset="1" stop-color="#c1dcd4"/>
+          </radialGradient>
+          <!-- Orthographic projection of the four tetrahedral limbs at a 15° azimuth. -->
+          <path id="rear-legs" d="M7.3-6 22-18M-4.2 6-12.7 18"/>
+          <path id="front-legs" d="M-7.3-6-22-18M4.2 6 12.7 18"/>
+          <g id="robot" fill="none" stroke-width="5.3">
+            <use href="#rear-legs"/>
+            <use href="#rear-legs" stroke="#88b9af" stroke-width="2.6"/>
+            <circle r="10.4" fill="url(#shell)" stroke-width="1.8"/>
+            <use href="#front-legs"/>
+            <use href="#front-legs" stroke="#d4ede4" stroke-width="2.6"/>
+          </g>
+        </defs>
       </svg>
       <div class="resources">
         <a href="https://github.com/brn-dev/swarmbots/blob/main/docs/benchmark_protocol.md">Benchmark protocol <svg><use href="#external"/></svg></a>

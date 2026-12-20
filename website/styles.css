@@ -141,15 +141,15 @@ th:first-child {text-align:left}
 #pairs :is(th,td) {padding:12px 4px}
 #pairs tbody th {font-weight:500; color:var(--text)}
 #pairs tbody td {font-weight:600}
-#pairs tbody tr:last-child {background:#f3f6f4}
 #matched {font-size:14px; margin-top:18px}
 .heading {gap:20px; margin:16px 0 22px}
 .heading>* {margin:0}
 .blurb {max-width:760px}
 .illustrations {display:grid; grid-template-columns:repeat(3,1fr); gap:5%; margin:46px 0 38px}
-.illustrations svg {display:block; width:100%; height:auto; stroke-width:2.5; margin-bottom:22px; color:var(--green); fill:var(--paper)}
+.illustrations svg {display:block; width:100%; height:auto; stroke-width:2.5; margin-bottom:22px; color:var(--green); fill:none}
 .illustrations .ground {stroke:#819792; fill:#e7eeea; stroke-width:2}
-.illustrations .motion,.illustrations .target {stroke:var(--copper); fill:none; stroke-dasharray:5 6}
+.illustrations .motion,.illustrations .target {stroke:var(--copper); stroke-dasharray:5 6}
+.illustrations .motion {marker-end:url(#direction)}
 .illustrations .payload {stroke:var(--copper); fill:#fae3cf}
 .illustrations p {margin-top:12px; font-size:16px}
 .resources {padding-top:24px; border-top:1px solid var(--line); gap:18px 44px}

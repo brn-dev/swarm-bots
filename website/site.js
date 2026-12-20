@@ -193,7 +193,6 @@ async function setupPairs() {
     const rows = [
       ["Success rate, deterministic", p => p.deterministic.success_rate],
       ["Success rate, stochastic", p => p.stochastic.success_rate],
-      ["Success in only one mode", p => (p.paired.deterministic_only + p.paired.stochastic_only) / total],
     ];
     byId("pair-size").textContent = size + " robots";
     byId("paired-scores").replaceChildren(...rows.map(([label, rate]) => {
