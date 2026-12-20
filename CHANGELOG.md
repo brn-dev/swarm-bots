@@ -14,7 +14,7 @@
 ### Dependencies
 
 - Require PyTorch 2.13 or later and exclude 2.14.x due to a [checkpoint loading advisory](https://github.com/pytorch/pytorch/security/advisories/GHSA-v32g-mr63-3j83). The [CUDA setup](docs/gpu_setup.md) uses PyTorch 2.13.0 with CUDA 13.2 and Triton 3.7.
-- Raise the minimum versions of filelock and the setuptools build backend. Update certifi and OpenTelemetry in the lockfile.
+- Raise the minimum versions of filelock and the setuptools build backend. Update certifi and OpenTelemetry in the lockfile. On Unix, a hidden `.lck` file can remain beside a checkpoint after the writer releases the lock.
 
 ### Website and research resources
 

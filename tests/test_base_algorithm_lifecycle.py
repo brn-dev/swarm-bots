@@ -362,6 +362,8 @@ def test_interrupted_checkpoint_write_preserves_previous_model_and_metadata(tmp_
     algorithm = _Algorithm()
     path = tmp_path / "checkpoint.pt"
     BaseAlgorithm.save(algorithm, path)
+    # Unix file locks keep their inode after release so concurrent writers share the same lock.
+    files_before = set(tmp_path.iterdir())
     metadata = path.with_suffix(".pt.json").read_bytes()
     algorithm.n_total_timesteps = 9
 
@@ -374,7 +376,7 @@ def test_interrupted_checkpoint_write_preserves_previous_model_and_metadata(tmp_
         BaseAlgorithm.save(algorithm, path)
     assert torch.load(path, weights_only=False)["n_total_timesteps"] == 0
     assert path.with_suffix(".pt.json").read_bytes() == metadata
-    assert len(list(tmp_path.iterdir())) == 2
+    assert set(tmp_path.iterdir()) == files_before
 
 
 @pytest.mark.parametrize("locked_name", ["checkpoint.pt", "checkpoint.pt.json"])
