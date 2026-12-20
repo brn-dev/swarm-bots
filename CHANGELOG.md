@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) introduces the simulation environment, cooperative tasks and Python interface with videos and a runnable CPU example. A separate [policy studies section](https://brn-dev.github.io/swarmbots/#studies) reports results for TMASAC across swarm sizes and action modes.
+- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) introduces the GPU-accelerated continuous control benchmark, its cooperative tasks and the Python interface with videos and a runnable CPU example. A separate [policy studies section](https://brn-dev.github.io/swarmbots/#studies) reports results for TMASAC across swarm sizes and action modes.
 
 ## 0.1.0a4 - 2026-12-09
 
