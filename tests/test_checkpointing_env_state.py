@@ -86,7 +86,15 @@ def _set_rms(rms: TorchRunningMeanStd, *, offset: float) -> None:
 
 @pytest.mark.parametrize(("source_dtype", "target_dtype", "value", "valid"), [
     (torch.float8_e4m3fn, torch.float8_e4m3fn, 7.0, True),
+    (torch.float32, torch.float8_e4m3fn, 448.0, True),
+    (torch.float32, torch.float8_e4m3fn, -448.0, True),
     (torch.float32, torch.float8_e4m3fn, 512.0, False),
+    (torch.float32, torch.float8_e4m3fn, -512.0, False),
+    (torch.float64, torch.float8_e4m3fn, 448.000001, False),
+    (torch.float32, torch.float8_e4m3fn, float("inf"), False),
+    (torch.float32, torch.float8_e4m3fn, float("-inf"), False),
+    (torch.float32, torch.float8_e4m3fn, float("nan"), False),
+    (torch.float32, torch.float16, 1e5, False),
     (torch.float64, torch.float64, 1e80, True),
 ])
 def test_checkpoint_validates_frozen_parameter_in_destination_precision(

@@ -162,12 +162,19 @@ def validate_policy_state(
             key in parameter_names and not is_lazy(saved) and saved.layout == torch.strided
             and (current.dtype.is_floating_point or current.dtype.is_complex)
         ):
-            restored = saved.detach().to(dtype=current.dtype)
-            # FP8 finiteness kernels may be unavailable. Widen only after destination rounding.
+            value = saved.detach()
+            restored = value.to(dtype=current.dtype)
             if restored.is_floating_point() and restored.element_size() < 2:
-                restored = restored.float()
-            if not torch.isfinite(restored).all():
-                raise ValueError(f"Non-finite checkpoint parameter {key} in destination dtype {current.dtype}")
+                # FP8 casts can saturate even infinities. Check the source range as well as the rounded value.
+                limits = torch.finfo(current.dtype)
+                source_value = value.real if value.dtype.is_complex else value
+                if source_value.dtype != torch.float64:
+                    source_value = source_value.float()
+                valid = (source_value >= limits.min) & (source_value <= limits.max) & torch.isfinite(restored.float())
+            else:
+                valid = torch.isfinite(restored)
+            if not valid.all():
+                raise ValueError(f"Non-finite checkpoint parameter {key} or value outside the range of {current.dtype}")
     return {identity: shape for identity, shape in lazy_shapes.items() if shape is not None}
 
 

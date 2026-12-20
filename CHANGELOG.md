@@ -9,6 +9,12 @@
 - Add a [per-unit climb completion flag](docs/scenarios.md#observation-contract) to privileged observations for wall tasks with climb rewards. The extra critic input makes older checkpoints for these tasks incompatible.
 - Set the default discount to `0.99` for all registered learning presets. To continue an earlier run at `0.995`, set `algorithm_kwargs={"gamma": 0.995}` when constructing the trainer.
 - Correct SAC replay diagnostics so predicted standard deviations and entropy reflect the active agents at the start of each sampled transition. Replay action summaries exclude padding, and the built-in policies report histogram and summary time separately from optimizer updates.
+- Reject checkpoint weights outside the destination FP8 range even when PyTorch would silently clamp them to finite values.
+
+### Dependencies
+
+- Require PyTorch 2.13 or later and exclude 2.14.x due to a [checkpoint loading advisory](https://github.com/pytorch/pytorch/security/advisories/GHSA-v32g-mr63-3j83). The [CUDA setup](docs/gpu_setup.md) uses PyTorch 2.13.0 with CUDA 13.2 and Triton 3.7.
+- Raise the minimum versions of filelock and the setuptools build backend. Update certifi and OpenTelemetry in the lockfile.
 
 ### Website and research resources
 

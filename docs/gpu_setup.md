@@ -14,11 +14,11 @@ The checkout includes a CUDA PyTorch source and a default `cuda` dependency grou
 uv sync --locked
 ```
 
-On Windows and Linux, this selects PyTorch `2.12.1+cu132`. Windows also installs `triton-windows==3.7.1.post27`; Linux receives its matching Triton dependency from PyTorch. Other platforms use PyPI's PyTorch build.
+On Windows and Linux, this selects PyTorch `2.13.0+cu132`. Windows also installs `triton-windows==3.7.1.post27`. Linux receives its matching Triton dependency from PyTorch. Other platforms use PyPI's PyTorch build.
 
 Ordinary `uv sync` also includes the default CUDA group, so subsequent syncs retain the CUDA build and Windows Triton. No local configuration edits or manual PyTorch reinstall are needed. CUDA PyTorch can also run the benchmark with `--device cpu`. Add `--extra wandb` or `--extra prompt` for optional logging or interactive training prompts.
 
-The tested Windows combination is Python 3.13, PyTorch `2.12.1+cu132`, MuJoCo `3.10.0`, MuJoCo Warp `3.10.0.1`, Warp `1.14.0`, and `triton-windows==3.7.1.post27`, on an RTX 5070 Ti. This is a known working combination, not a claim that every version allowed by the package metadata has been tested. The Linux commands below are provided for setup; this local validation was on Windows.
+The Windows tests used Python 3.13, PyTorch `2.13.0+cu132`, MuJoCo `3.10.0`, MuJoCo Warp `3.10.0.1`, Warp `1.14.0` and `triton-windows==3.7.1.post27` on an RTX 5070 Ti.
 
 ## Using the published package
 
@@ -39,7 +39,7 @@ explicit = true
 Declare the matching PyTorch and Windows compiler dependencies in that application project:
 
 ```bash
-uv add "torch==2.12.1"
+uv add "torch==2.13.0"
 uv add "triton-windows==3.7.1.post27; sys_platform == 'win32'"
 uv sync
 ```
@@ -77,7 +77,7 @@ Install Visual Studio Build Tools with **Desktop development with C++** and a Wi
 .venv\Scripts\swarmbots.exe smoke SwarmBots-WallEasy-v0 --device cuda --num-envs 2 --compiled
 ```
 
-Triton must match the PyTorch minor version: the tested PyTorch 2.12 build uses Triton 3.7. Consult the [Triton Windows compatibility table](https://github.com/triton-lang/triton-windows#3-pytorch) before changing either version.
+PyTorch 2.13 uses Triton 3.7. Consult the [Triton Windows compatibility table](https://github.com/triton-lang/triton-windows#3-pytorch) before changing either version.
 
 ## What the smoke test checks
 
