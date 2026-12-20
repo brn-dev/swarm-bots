@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The [homepage](https://brn-dev.github.io/swarmbots/) groups the video examples by swarm size. Training used four and five robots. The recordings with two, six, eight and ten robots show zero-shot generalization.
+
 ## 0.1.0a5 - 2026-12-20
 
 ### Training and checkpoint compatibility

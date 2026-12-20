@@ -8,9 +8,10 @@ function setupDemo() {
   const examples = byId("examples");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const tasks = {
-    wall: { title: "PO Wall", model: "TMASAC", sizes: [2, 4, 5, 6, 8, 10], variants: ["", "-b", "-c"] },
-    opening: { title: "FindOpening", model: "TMASAC + sLSTM", sizes: [2, 4, 6, 8, 10], variants: ["", "-b"] },
+    wall: { title: "PO Wall", model: "TMASAC", trainingClips: [4, 5], variants: ["", "-b", "-c"] },
+    opening: { title: "FindOpening", model: "TMASAC + sLSTM", trainingClips: [4], variants: ["", "-b"] },
   };
+  const zeroShotSizes = [2, 6, 8, 10];
   let task = "wall";
   let units = 4;
   let index = 0;
@@ -23,7 +24,7 @@ function setupDemo() {
     for (const button of taskButtons) {
       button.setAttribute("aria-pressed", button.dataset.task === task);
     }
-    for (const button of byId("counts").children) {
+    for (const button of byId("counts").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", Number(button.textContent) === units);
     }
     byId("episode").textContent = title + " · " + model + " · " + steps + " training steps";
@@ -41,24 +42,28 @@ function setupDemo() {
     }
   }
 
+  function countButton(size) {
+    const button = document.createElement("button");
+    button.textContent = size;
+    button.setAttribute("aria-label", size + " robots, " + (zeroShotSizes.includes(size) ? "zero-shot" : "training size"));
+    button.addEventListener("click", () => {
+      units = size;
+      index = 0;
+      showClip();
+    });
+    return button;
+  }
+
   function setTask(nextTask) {
     task = nextTask;
     index = 0;
-    const sizes = tasks[task].sizes;
-    if (!sizes.includes(units)) units = 4;
-    byId("counts").replaceChildren(...sizes.map(size => {
-      const button = document.createElement("button");
-      button.textContent = size;
-      button.addEventListener("click", () => {
-        units = size;
-        index = 0;
-        showClip();
-      });
-      return button;
-    }));
+    const { trainingClips } = tasks[task];
+    if (!trainingClips.includes(units) && !zeroShotSizes.includes(units)) units = trainingClips[0];
+    byId("training-counts").replaceChildren(...trainingClips.map(countButton));
     showClip();
   }
 
+  byId("zero-shot-counts").replaceChildren(...zeroShotSizes.map(countButton));
   for (const button of taskButtons) {
     button.addEventListener("click", () => setTask(button.dataset.task));
   }

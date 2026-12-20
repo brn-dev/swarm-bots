@@ -26,7 +26,7 @@ svg {width:1em; height:1em; flex:none; fill:none; stroke:currentColor; stroke-wi
 .skip {position:absolute; top:-100px; background:white; padding:10px; z-index:5}
 .skip:focus {top:8px; left:8px}
 .wrap {width:min(1200px,90%); margin-inline:auto}
-.bar,nav,.outlinks,.brand,.actions,.heading,.resources,.toolbar,.counts,#tasks,#counts,figcaption,#examples,.plot-title,#readout,.terminal>div {
+.bar,nav,.outlinks,.brand,.actions,.heading,.resources,.toolbar,#tasks,#counts,figcaption,#examples,.plot-title,#readout,.terminal>div {
   display:flex;
   align-items:center;
 }
@@ -84,8 +84,11 @@ h3,h4 {font-size:22px; letter-spacing:-.035em}
 #tasks {gap:21px}
 #tasks button {font-weight:600; color:var(--text); padding:18px 0 15px; border-bottom:3px solid transparent; white-space:nowrap}
 #tasks button[aria-pressed=true] {border-bottom-color:currentColor; color:var(--green)}
-.counts {gap:10px; font-size:13px; font-weight:500; color:var(--text)}
-#counts {gap:3px; font-size:14px}
+#counts {gap:14px; font-size:13px; font-weight:500; color:var(--text)}
+.size-group {display:grid; justify-items:center; gap:4px; font-size:12px; line-height:1.25; white-space:nowrap}
+.size-group + .size-group {border-left:1px solid var(--line); padding-left:14px}
+.size-group > div {display:flex; gap:3px; font-size:14px; color:var(--ink)}
+#counts button:focus-visible {outline-offset:0; outline-width:2px}
 :is(#counts,#robots) button {height:32px; width:32px; border-radius:6px; font-weight:600}
 :is(#counts,#robots) button:hover {background:var(--soft)}
 :is(#counts,#robots) button[aria-pressed=true] {color:white; background:var(--green)}
@@ -196,9 +199,10 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
 @media (max-width:1100px) {
   .pair {grid-template-columns:39% 57%}
   .toolbar {padding-inline:13px}
-  .counts {gap:6px}
+  #counts {gap:8px}
+  .size-group + .size-group {padding-left:8px}
+  .size-group > div {gap:1px}
   #tasks {gap:14px}
-  #counts {gap:1px}
   #counts button {width:28px}
   #readout {font-size:13px; gap:8px}
   #readout span {gap:5px}
@@ -220,7 +224,7 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
   .lead {max-width:640px}
   .toolbar {padding-inline:18px}
   #counts button {width:34px}
-  #counts {gap:4px}
+  .size-group > div {gap:4px}
   #readout {font-size:15px}
   #generalization .pair {align-items:start}
   #chart {height:250px}
@@ -247,18 +251,20 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
   footer .bar .brand {width:100%}
   footer .bar {gap:18px}
 }
+@media (max-width:600px) {
+  .toolbar {flex-direction:column; align-items:stretch; padding:0; gap:0}
+  #tasks {gap:0; border-bottom:1px solid var(--line)}
+  #tasks button {flex:1; padding:11px 0 9px}
+  #counts {justify-content:space-evenly; padding:8px 6px 6px}
+  .size-group > div {gap:2px}
+  #counts button {width:clamp(28px,9vw,38px); height:34px}
+}
 @media (max-width:565px) {
   .wrap {width:91%}
   .hero {padding-block:36px}
   .lead {font-size:18px}
   .actions {gap:20px; font-size:14px}
   .actions a.primary {padding:12px 17px; gap:12px}
-  .toolbar {flex-direction:column; align-items:stretch; padding:0; gap:0}
-  #tasks {gap:0; border-bottom:1px solid var(--line)}
-  #tasks button {flex:1; padding:11px 0 9px}
-  .counts {justify-content:space-between; padding:7px 12px}
-  #counts {gap:2px}
-  #counts button {width:clamp(28px,9vw,38px); height:34px}
   figcaption {font-size:11px; gap:3px; padding-inline:0}
   #examples {gap:0}
   #examples button {width:28px}

@@ -56,7 +56,17 @@
                 <button data-task="wall" aria-pressed="true">Wall traversal</button>
                 <button data-task="opening" aria-pressed="false">FindOpening</button>
               </div>
-              <div class="counts"><span>Robots</span><div id="counts" role="group" aria-label="Number of robots"></div></div>
+              <div id="counts" role="group" aria-label="Number of robots">
+                <span>Robots</span>
+                <div class="size-group" role="group" aria-labelledby="training-label">
+                  <span id="training-label">Training sizes</span>
+                  <div id="training-counts"></div>
+                </div>
+                <div class="size-group" role="group" aria-labelledby="zero-shot-label">
+                  <span id="zero-shot-label">Zero-shot</span>
+                  <div id="zero-shot-counts"></div>
+                </div>
+              </div>
             </div>
             <div class="screen">
               <video controls playsinline loop muted preload="metadata" width="1280" height="720"
