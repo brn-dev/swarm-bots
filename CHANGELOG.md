@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) presents task diagrams, simulation videos, a project timeline and two studies of zero-shot generalization. The [action selection study](https://brn-dev.github.io/swarmbots-results/#transfer) compares deterministic and stochastic success rates by swarm size and training seed.
+- The [SwarmBots website](https://brn-dev.github.io/swarmbots/) introduces the simulation environment, cooperative tasks and Python interface with videos and a runnable CPU example. A separate [policy studies section](https://brn-dev.github.io/swarmbots/#studies) reports results for TMASAC across swarm sizes and action modes.
 
 ## 0.1.0a4 - 2026-12-09
 

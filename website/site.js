@@ -2,7 +2,7 @@
 
 const byId = id => document.getElementById(id);
 
-function setupDemo(selectSize) {
+function setupDemo() {
   const video = document.querySelector("video");
   const taskButtons = Array.from(byId("tasks").children);
   const examples = byId("examples");
@@ -12,7 +12,7 @@ function setupDemo(selectSize) {
     opening: { title: "FindOpening", model: "TMASAC + sLSTM", sizes: [2, 4, 6, 8, 10], variants: ["", "-b"] },
   };
   let task = "wall";
-  let units = 10;
+  let units = 4;
   let index = 0;
 
   function showClip() {
@@ -35,7 +35,6 @@ function setupDemo(selectSize) {
       video.poster = filename + ".webp";
       video.src = filename + ".mp4";
     }
-    selectSize(units);
     if (!reducedMotion.matches) {
       // Autoplay may be blocked or superseded by a faster selection.
       video.play().catch(() => {});
@@ -121,8 +120,8 @@ function setupChart() {
     const button = document.createElement("button");
     const description = units + " robots" + (trained ? " (training size)" : "");
     button.setAttribute("aria-label", description + ", PO Wall " + wall + "%, FindOpening " + opening + "%");
-    button.addEventListener("pointerenter", event => {
-      if (event.pointerType === "mouse") select(index);
+    button.addEventListener("pointermove", event => {
+      if (event.pointerType === "mouse" && selected !== index) select(index);
     });
     button.addEventListener("click", () => select(index));
     button.addEventListener("focus", () => select(index));
@@ -175,7 +174,6 @@ function setupChart() {
 
   render();
   new ResizeObserver(render).observe(chart);
-  return size => select(samples.findIndex(row => row.units === size));
 }
 
 const resultsUrl = "https://brn-dev.github.io/swarmbots-results/";
@@ -245,25 +243,44 @@ async function setupTimeline() {
   byId("fallback").hidden = byId("news").childElementCount > 0;
 }
 
-const copy = byId("copy");
-if (navigator.clipboard) {
+function setupExamples() {
+  const copy = byId("copy");
+  const buttons = document.querySelectorAll(".examples button");
+  let active = byId("commands");
+  let reset;
+  for (const button of buttons) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      active.hidden = true;
+      active = byId(button.getAttribute("aria-controls"));
+      active.hidden = false;
+      for (const item of buttons) item.setAttribute("aria-pressed", item === button);
+      copy.textContent = "Copy";
+    });
+  }
+  if (!navigator.clipboard) return;
   copy.hidden = false;
   copy.addEventListener("click", async () => {
+    const example = active;
+    clearTimeout(reset);
     try {
-      await navigator.clipboard.writeText(document.querySelector("code").textContent);
+      await navigator.clipboard.writeText(example.textContent);
+      if (example.hidden) return;
       copy.textContent = "Copied";
     } catch {
+      if (example.hidden) return;
       const range = document.createRange();
-      range.selectNodeContents(document.querySelector("code"));
+      range.selectNodeContents(example);
       window.getSelection().removeAllRanges();
       window.getSelection().addRange(range);
       copy.textContent = "Selected for copying";
     }
-    setTimeout(() => { copy.textContent = "Copy commands"; }, 2400);
+    reset = setTimeout(() => { copy.textContent = "Copy"; }, 2400);
   });
 }
 
-const selectSize = setupChart();
-setupDemo(selectSize);
+setupDemo();
+setupExamples();
+setupChart();
 setupPairs().catch(() => { byId("pairs").hidden = true; });
 setupTimeline().catch(() => { byId("fallback").hidden = false; });
