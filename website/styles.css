@@ -50,6 +50,12 @@ nav a {color:var(--text)}
 .github {border:1px solid #b9c9c6; border-radius:7px; padding:9px 16px}
 .github svg {fill:currentColor; stroke:none; width:18px; height:18px}
 .github:hover {border-color:currentColor}
+.feedback {background:#e6f4f0; border-bottom:1px solid #cce4dc; font-size:14px}
+.feedback .wrap {display:flex; align-items:center; justify-content:space-between; gap:24px; padding-block:14px}
+.feedback p {text-wrap:balance}
+.feedback strong {color:var(--ink); font-weight:650}
+.feedback p span {display:block}
+.feedback .textlink {margin:0; flex:none; white-space:nowrap}
 section {padding-block:clamp(60px,6.3vw,96px)}
 .pair {display:grid; grid-template-columns:37% 57%; justify-content:space-between; align-items:center}
 .pair>* {min-width:0}
@@ -212,6 +218,7 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
 }
 @media (max-width:940px) {
   .wrap {width:min(730px,91%)}
+  .feedback p span {display:inline}
   .bar {font-size:14px; gap:22px}
   .bar .brand {font-size:20px; gap:7px}
   nav,.outlinks {gap:16px}
@@ -235,6 +242,9 @@ footer .bar a:not(.brand) {font-size:14px; font-weight:500}
 }
 @media (max-width:720px) {
   :root {font-size:16px}
+  .feedback .wrap {align-items:start; flex-direction:column; gap:6px}
+  .feedback strong {display:block}
+  .feedback p {text-wrap:pretty}
   header .bar {flex-wrap:wrap; gap:4px; padding-top:14px}
   .brand img {width:30px; height:30px}
   nav {order:3; width:100%; justify-content:space-between; padding-block:12px}
